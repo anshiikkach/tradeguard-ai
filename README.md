@@ -28,6 +28,8 @@ So M91 connects **software** (the trading engine), **AI** (the assistant that pr
 - Deterministic risk engine: high-value trade (> INR 50,000), AI trade limits, daily portfolio loss (5%), sudden drop (5%), concentration (30%), market-data failure.
 - Strict order state machine, idempotent submissions, duplicate-response protection, approval expiry, price-move revalidation.
 - Gemini assistant (or a clearly labelled deterministic demo assistant) with validated, structured trade proposals that can never execute themselves.
+- **Price-target alerts** (Portfolio page and order panel): "tell me via M91 when WIPRO falls to ₹450"; optional one-tap Buy/Sell response.
+- Manual order-panel trades execute immediately (no approval) unless you turn that on in Settings.
 - Protected demo scenario panel that drives the *real* trading/risk/M91 logic.
 
 ## Tech stack

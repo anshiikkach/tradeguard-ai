@@ -5,6 +5,7 @@ import { AlertTriangle } from "lucide-react";
 import { api, uid, useApi } from "@/lib/client";
 import { formatInr } from "@/lib/money";
 import { Button, Card, CardTitle, Dialog, inputCls } from "@/components/ui";
+import { AlertForm } from "@/components/trading/alert-form";
 import { useToast } from "@/components/ui/toast";
 import { useShell } from "@/components/layout/app-shell";
 import type { Quote, Settings, TradeOrder, ApprovalRequest } from "@/types";
@@ -23,7 +24,7 @@ export function TradePanel({ quote, initialType = "BUY", heldQty, onDone }: { qu
   const valid = Number.isInteger(q) && q > 0;
   const value = valid ? quote.price * q : 0;
   const cash = shell?.portfolio.cash ?? 0;
-  const needsApproval = !!settings && valid && value > settings.highValueThreshold;
+  const needsApproval = !!settings && settings.manualHighValueApproval && valid && value > settings.highValueThreshold;
   const problem = !valid ? "Enter a whole number of shares." : type === "BUY" && value > cash ? "Not enough virtual balance." : type === "SELL" && q > heldQty ? `You only hold ${heldQty} shares.` : quote.stale ? "Market data is stale; trading is blocked." : shell?.portfolio.tradingPaused ? "Trading is paused pending human review." : "";
 
   async function submit() {
@@ -69,7 +70,14 @@ export function TradePanel({ quote, initialType = "BUY", heldQty, onDone }: { qu
       <Button className="mt-4 w-full" variant={type === "BUY" ? "up" : "down"} disabled={!!problem} onClick={() => { setKey(uid()); setOpen(true); }}>
         {type === "BUY" ? "Review buy" : "Review sell"}
       </Button>
-      <p className="mt-2 text-[11px] text-muted">Risk limits are set in <Link href="/settings" className="underline">Settings</Link>. Prices are simulated.</p>
+      <p className="mt-2 text-[11px] text-muted">Manual trades execute immediately, whatever the size. Risk limits are in <Link href="/settings" className="underline">Settings</Link>. Prices are simulated.</p>
+
+      <details className="mt-4 rounded-lg border border-line bg-panel2 p-3">
+        <summary className="cursor-pointer text-sm font-medium">Set a target price alert</summary>
+        <div className="mt-3">
+          <AlertForm symbol={quote.symbol} currentPrice={quote.price} defaultSide={type} defaultQty={valid ? String(q) : ""} />
+        </div>
+      </details>
 
       <Dialog open={open} onClose={() => !busy && setOpen(false)} title={`Confirm ${type} ${quote.symbol}`}
         footer={<><Button onClick={() => setOpen(false)} disabled={busy}>Cancel</Button><Button variant="primary" busy={busy} onClick={submit}>Confirm {type.toLowerCase()}</Button></>}>

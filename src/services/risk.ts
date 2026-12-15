@@ -51,10 +51,17 @@ export function evaluateTrade(i: TradeRiskInput): TradeRiskResult {
 
   if (value >= i.settings.highValueThreshold * 0.5) level = "MEDIUM";
 
-  // Rule 1: high-value trade
+  let triggered = 0;
+  // Rule 1: high-value trade. A manual order-panel trade executes immediately unless the owner turned approval on.
   if (value > i.settings.highValueThreshold) {
-    reasons.push(`Trade value ${formatInr(value)} exceeds the high-value threshold of ${formatInr(i.settings.highValueThreshold)}.`);
-    if (!granted.has("HIGH_VALUE")) approvalCodes.push("HIGH_VALUE");
+    const exempt = i.source === "MANUAL" && !i.settings.manualHighValueApproval;
+    reasons.push(
+      `Trade value ${formatInr(value)} exceeds the high-value threshold of ${formatInr(i.settings.highValueThreshold)}${exempt ? " (manual order: executes immediately, no approval needed)" : ""}.`,
+    );
+    if (!exempt) {
+      triggered++;
+      if (!granted.has("HIGH_VALUE")) approvalCodes.push("HIGH_VALUE");
+    }
     level = maxLevel(level, "HIGH");
   }
 
@@ -62,6 +69,7 @@ export function evaluateTrade(i: TradeRiskInput): TradeRiskResult {
   if (i.source === "AI") {
     const aiHigh = i.aiRiskLevel === "HIGH" || i.aiRiskLevel === "CRITICAL";
     if (value > i.settings.aiTradeThreshold || aiHigh) {
+      triggered++;
       reasons.push(
         aiHigh
           ? `AI-generated proposal is self-rated ${i.aiRiskLevel} risk; human approval required.`
@@ -76,13 +84,14 @@ export function evaluateTrade(i: TradeRiskInput): TradeRiskResult {
   if (i.type === "BUY" && i.portfolioValue > 0) {
     const pct = ((i.heldValue + value) / i.portfolioValue) * 100;
     if (pct > i.settings.concentrationPct) {
+      triggered++;
       reasons.push(`Purchase would put ${pct.toFixed(1)}% of the portfolio in ${i.symbol} (limit ${i.settings.concentrationPct}%).`);
       if (!granted.has("CONCENTRATION")) approvalCodes.push("CONCENTRATION");
       level = maxLevel(level, "HIGH");
     }
   }
 
-  if (reasons.length >= 2 || value >= i.settings.highValueThreshold * 5) level = "CRITICAL";
+  if (triggered >= 2 || (triggered >= 1 && value >= i.settings.highValueThreshold * 5)) level = "CRITICAL";
   if (reasons.length === 0) reasons.push("Within all configured risk limits.");
   return { level, reasons, approvalCodes };
 }

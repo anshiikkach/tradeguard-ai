@@ -42,6 +42,8 @@ export interface PlaceOrderInput {
   idempotencyKey?: string;
   /** Server-side only: rule exceptions already granted by a human decision (never set from request bodies). */
   preApproved?: RuleCode[];
+  /** Server-side only (demo scenarios): treat this manual order as if approval for manual high-value trades were on. */
+  forceApproval?: boolean;
 }
 export interface PlaceOrderResult {
   order: TradeOrder;
@@ -49,7 +51,7 @@ export interface PlaceOrderResult {
   duplicate: boolean;
 }
 
-function riskContext(symbol: string, type: TradeType, qty: number, price: number, source: OrderSource, aiRiskLevel?: RiskLevel, granted?: RuleCode[]) {
+function riskContext(symbol: string, type: TradeType, qty: number, price: number, source: OrderSource, aiRiskLevel?: RiskLevel, granted?: RuleCode[], forceApproval = false) {
   const wallet = repo.wallet();
   const p = computePortfolio();
   const held = repo.holding(symbol);
@@ -67,7 +69,7 @@ function riskContext(symbol: string, type: TradeType, qty: number, price: number
     heldValue: (held?.quantity ?? 0) * q.price,
     portfolioValue: p.totalValue,
     stale: q.stale,
-    settings: repo.settings(),
+    settings: forceApproval ? { ...repo.settings(), manualHighValueApproval: true } : repo.settings(),
     grantedExceptions: granted,
   };
 }
@@ -156,7 +158,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
       repo.log("TRADE_BLOCKED", `Trade on ${symbol} blocked: market data unavailable`, symbol);
       throw e;
     }
-    const risk = evaluateTrade({ ...riskContext(symbol, type, quantity as number, quote.price, source, aiRisk, input.preApproved) });
+    const risk = evaluateTrade({ ...riskContext(symbol, type, quantity as number, quote.price, source, aiRisk, input.preApproved, input.forceApproval) });
     if (risk.blocked) {
       repo.log("TRADE_BLOCKED", `${type} ${quantity} ${symbol} blocked: ${risk.blocked.message}`, symbol);
       throw new AppError(risk.blocked.code, risk.blocked.message, risk.blocked.code === "MARKET_DATA_UNAVAILABLE" ? 503 : 409);
@@ -258,7 +260,7 @@ function expireApprovalTx(a: ApprovalRequest, note: string) {
  */
 export async function applyDecision(approvalId: string, label: string | null, responder?: string): Promise<DecisionResult> {
   const store = getStore();
-  const post: { sellSymbol?: string } = {};
+  const post: { sellSymbol?: string; act?: { symbol: string; type: TradeType; quantity: number } } = {};
 
   const res = store.tx((): DecisionResult => {
     const a = repo.approval(approvalId);
@@ -276,7 +278,7 @@ export async function applyDecision(approvalId: string, label: string | null, re
       repo.log("UNAUTHORIZED_RESPONSE", `Response from an unauthorized responder ignored for ${a.id}`, a.id);
       return { result: "ignored", detail: "Responder is not authorized.", approval: a };
     }
-    const d = classify(a.kind, label);
+    const d = classify(a.kind, label, a);
     if (!d) {
       repo.log("INVALID_RESPONSE", `Unknown decision label ignored for ${a.id}`, a.id);
       return { result: "ignored", detail: "Unknown decision; request remains pending.", approval: a };
@@ -385,6 +387,17 @@ export async function applyDecision(approvalId: string, label: string | null, re
       return { result: "applied", detail: "Trading resumed.", approval: a };
     }
 
+    if (a.kind === "PRICE_ALERT") {
+      a.status = "ACKNOWLEDGED";
+      if (d === "ACT" && a.symbol && a.tradeType && a.quantity) {
+        post.act = { symbol: a.symbol, type: a.tradeType, quantity: a.quantity };
+        a.note = `Human chose "${a.tradeType === "SELL" ? "Sell" : "Buy"} ${a.quantity}" from the price alert.`;
+      } else a.note = "Dismissed / noted by a human.";
+      repo.saveApproval(a);
+      repo.log("PRICE_ALERT_RESPONSE", `${a.title}: ${a.note}`, a.id);
+      return { result: "applied", detail: a.note, approval: a };
+    }
+
     // PRICE_DROP / MARKET_DATA. Nothing is ever sold automatically; selling only happens if the human picks "Sell position".
     if (d === "SELL" && a.symbol) {
       post.sellSymbol = a.symbol;
@@ -400,6 +413,15 @@ export async function applyDecision(approvalId: string, label: string | null, re
 
   if (res.result === "applied" || res.result === "reapproval" || res.result === "expired") {
     if (res.approval.status !== "PENDING") await closeAlert(res.approval);
+  }
+  if (post.act) {
+    try {
+      const r = await placeOrder({ ...post.act, idempotencyKey: `apr-${approvalId}-act` });
+      res.detail = `${post.act.type} ${post.act.quantity} ${post.act.symbol}: ${r.order.status}.`;
+    } catch (e) {
+      res.detail = `Trade could not run: ${e instanceof Error ? e.message : "error"}`;
+      repo.log("ALERT_TRADE_FAILED", res.detail, approvalId);
+    }
   }
   if (post.sellSymbol) {
     const h = repo.holding(post.sellSymbol);

@@ -12,6 +12,9 @@ Require `DEMO_MODE=true` and owner access. Each button runs real service code.
 | Market data failure | Marks data stale | Trades blocked, system risk event, attention request |
 | Approval timeout | Pending approval aged past expiry | `EXPIRED`, order `EXPIRED`, never executes |
 | Duplicate human response | Answers an approval twice | Second response ignored; executes once (mock). In real mode answer twice in the M91 app |
+| Price target alert | Sets a WIPRO buy target ~3% below, then drops the price 5% | Alert fires once; M91 offers "Buy 10" / "Dismiss" |
 | Restore market data | Clears shocks/failure | Data valid again; data-failure event resolves |
 
 Reset everything from Settings → *Reset demo data*.
+
+Note: the high-value, timeout and duplicate-response scenarios force approval even though manual trades normally execute immediately (Settings → manual approval is off by default).

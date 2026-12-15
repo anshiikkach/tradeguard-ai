@@ -99,7 +99,7 @@ export default function ApprovalsPage() {
               {a.note && <p className="mt-2 text-xs text-muted">{a.note}</p>}
               <div className="mt-3 flex flex-wrap gap-2">
                 {a.status === "PENDING" && mock && a.deliveryStatus === "MOCK_SENT" && (a.options ?? []).map((label) => (
-                  <Button key={label} size="sm" variant={/reject|keep/i.test(label) ? "down" : /sell/i.test(label) ? "warn" : /half|acknowledge/i.test(label) ? "primary" : "up"} busy={busy === a.id + label}
+                  <Button key={label} size="sm" variant={/reject|keep/i.test(label) ? "down" : /sell/i.test(label) ? "warn" : /half|acknowledge|dismiss|got it/i.test(label) ? "primary" : "up"} busy={busy === a.id + label}
                     onClick={() => act(a.id + label, () => api(`/api/approvals/${a.id}/mock-respond`, { method: "POST", body: { decision: label } }), `Mock human chose "${label}".`)}>
                     Mock: {label}
                   </Button>

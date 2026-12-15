@@ -13,7 +13,7 @@ export type OrderStatus =
   | "EXPIRED"
   | "FAILED";
 export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED" | "ACKNOWLEDGED";
-export type ApprovalKind = "TRADE" | "RESUME_TRADING" | "PRICE_DROP" | "MARKET_DATA";
+export type ApprovalKind = "TRADE" | "RESUME_TRADING" | "PRICE_DROP" | "MARKET_DATA" | "PRICE_ALERT";
 export type DeliveryStatus = "PENDING" | "SENT" | "MOCK_SENT" | "FAILED";
 /** Rules whose exception a human approval can grant. */
 export type RuleCode = "HIGH_VALUE" | "AI_TRADE" | "CONCENTRATION";
@@ -120,6 +120,8 @@ export interface Settings {
   approvalTimeoutMin: number;
   priceMoveTolerancePct: number;
   monitorEnabled: boolean;
+  /** When false (default) manual order-panel trades execute immediately even above the high-value threshold. */
+  manualHighValueApproval: boolean;
   watchlist: string[];
 }
 
@@ -152,6 +154,23 @@ export interface Candle {
   high: Paise;
   low: Paise;
   close: Paise;
+}
+
+export interface PriceAlert {
+  id: string;
+  symbol: string;
+  /** BELOW: alert when price falls to or under the target. ABOVE: when it rises to or over it. */
+  direction: "BELOW" | "ABOVE";
+  targetPrice: Paise;
+  /** What you intend to do when it hits (shown in the alert; offered as a one-tap response when quantity is set). */
+  side: TradeType;
+  quantity?: number;
+  status: "ACTIVE" | "TRIGGERED" | "CANCELLED";
+  createdAt: string;
+  priceAtCreation: Paise;
+  triggeredAt?: string;
+  triggeredPrice?: Paise;
+  approvalId?: string;
 }
 
 export interface AiProposal {

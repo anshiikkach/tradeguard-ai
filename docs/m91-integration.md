@@ -22,6 +22,7 @@ All options are SHARED (one person's answer settles the alert). Defined in `opti
 | Trade | **Approve**, **Approve half** (only when qty ≥ 2), **Reject** | Execute as asked / execute half the quantity / never execute (all after revalidation) |
 | Loss pause | **Resume trading**, **Keep paused** | Unpause after policy check / stay paused |
 | Price drop | **Acknowledge**, **Sell position** | Record review / sell the whole position through the normal trading engine (human-chosen, never automatic) |
+| Price target hit | **Buy N** / **Sell N** (when a quantity was set) and **Dismiss**, or **Got it** (no quantity) | Buy/Sell executes through the trading engine at the current price; Dismiss does nothing. Severity MEDIUM (rings, no phone-call escalation) |
 | Market data | **Acknowledge** | Record review; trading resumes only when data is valid |
 
 We compare `decision.label`. Any label `classify()` does not know is ignored and the request stays pending. A rejection is a decision and never executes.

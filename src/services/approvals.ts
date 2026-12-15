@@ -6,14 +6,18 @@ import { repo } from "@/services/database";
 import { getM91, M91Error } from "@/services/m91";
 import type { ApprovalKind, ApprovalRequest, RiskLevel, RuleCode } from "@/types";
 
-export type Decision = "APPROVE" | "APPROVE_HALF" | "REJECT" | "ACK" | "SELL";
+export type Decision = "APPROVE" | "APPROVE_HALF" | "REJECT" | "ACK" | "SELL" | "ACT";
 
 /**
  * The response buttons shown in M91 (labels max 24 chars). Keep in sync with classify() below:
  * a label that classify() does not know is ignored and never counts as approval.
  */
-export function optionsFor(kind: ApprovalKind, quantity?: number): string[] {
+const sideWord = (t?: string) => (t === "SELL" ? "Sell" : "Buy");
+
+export function optionsFor(kind: ApprovalKind, quantity?: number, tradeType?: string): string[] {
   switch (kind) {
+    case "PRICE_ALERT":
+      return quantity ? [`${sideWord(tradeType)} ${quantity}`, "Dismiss"] : ["Got it"];
     case "TRADE":
       return (quantity ?? 0) >= 2 ? ["Approve", "Approve half", "Reject"] : ["Approve", "Reject"];
     case "RESUME_TRADING":
@@ -26,9 +30,12 @@ export function optionsFor(kind: ApprovalKind, quantity?: number): string[] {
 }
 
 /** Map an M91 response label to a decision. Unknown labels return null and are never treated as approval. */
-export function classify(kind: ApprovalKind, label: string | null | undefined): Decision | null {
+export function classify(kind: ApprovalKind, label: string | null | undefined, a?: { quantity?: number; tradeType?: string }): Decision | null {
   const l = (label ?? "").trim().toLowerCase();
   switch (kind) {
+    case "PRICE_ALERT":
+      if (l === "dismiss" || l === "got it") return "ACK";
+      return a?.quantity && l === `${sideWord(a.tradeType)} ${a.quantity}`.toLowerCase() ? "ACT" : null;
     case "TRADE":
       return l === "approve" ? "APPROVE" : l === "approve half" ? "APPROVE_HALF" : l === "reject" ? "REJECT" : null;
     case "RESUME_TRADING":
@@ -72,7 +79,7 @@ export function createApprovalRecord(i: NewApprovalInput): ApprovalRequest {
     tradeValue: i.tradeValue,
     approvedPrice: i.approvedPrice,
     exceptions: i.exceptions ?? [],
-    options: optionsFor(i.kind, i.quantity),
+    options: optionsFor(i.kind, i.quantity, i.tradeType),
     customId: `tg-${id}`,
     mode: appEnv().m91Mode,
     deliveryStatus: "PENDING",
@@ -85,7 +92,7 @@ export function createApprovalRecord(i: NewApprovalInput): ApprovalRequest {
   return a;
 }
 
-function describe(a: ApprovalRequest, severity: RiskLevel): { title: string; description: string; severity: "HIGH" | "CRITICAL" } {
+function describe(a: ApprovalRequest, severity: RiskLevel): { title: string; description: string; severity: "MEDIUM" | "HIGH" | "CRITICAL" } {
   const lines = [`Why: ${a.riskReason}`];
   if (a.symbol) lines.push(`Stock: ${a.symbol}`);
   if (a.tradeType && a.quantity) lines.push(`Trade: ${a.tradeType} ${a.quantity} shares @ ~${formatInr(a.approvedPrice ?? 0)} (simulated price)`);
@@ -95,8 +102,11 @@ function describe(a: ApprovalRequest, severity: RiskLevel): { title: string; des
   lines.push(
     a.kind === "TRADE" || a.kind === "RESUME_TRADING"
       ? `If nobody answers within ${mins} min the request expires and nothing executes (paper trading, virtual money).`
-      : "No automatic action is taken. Acknowledge, or choose a response; nothing is sold unless you pick Sell position.",
+      : a.kind === "PRICE_ALERT"
+        ? "Your price target was hit. Nothing happens automatically: tap the trade button to execute it, or dismiss."
+        : "No automatic action is taken. Acknowledge, or choose a response; nothing is sold unless you pick Sell position.",
   );
+  if (a.kind === "PRICE_ALERT") return { title: a.title, description: lines.join("\n"), severity: "MEDIUM" };
   return { title: a.title, description: lines.join("\n"), severity: severity === "CRITICAL" ? "CRITICAL" : "HIGH" };
 }
 
@@ -110,7 +120,7 @@ export async function deliverApproval(id: string, severity: RiskLevel = "HIGH"):
   const provider = getM91();
   try {
     const d = describe(a, severity);
-    const r = await provider.send({ customId: a.customId, title: d.title, description: d.description, severity: d.severity, options: a.options?.length ? a.options : optionsFor(a.kind, a.quantity) });
+    const r = await provider.send({ customId: a.customId, title: d.title, description: d.description, severity: d.severity, options: a.options?.length ? a.options : optionsFor(a.kind, a.quantity, a.tradeType) });
     const cur = repo.approval(id)!;
     const updated: ApprovalRequest = { ...cur, m91Ref: r.ref, mode: provider.mode, deliveryStatus: provider.mode === "mock" ? "MOCK_SENT" : "SENT", deliveryError: undefined };
     repo.saveApproval(updated);

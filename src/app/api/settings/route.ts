@@ -20,6 +20,7 @@ const Body = z
     approvalTimeoutMin: z.number().int().min(1).max(1440),
     priceMoveTolerancePct: z.number().min(0.1).max(20),
     monitorEnabled: z.boolean(),
+    manualHighValueApproval: z.boolean(),
     watchlist: z.array(z.enum(SYMBOLS as [string, ...string[]])).max(10),
   })
   .partial()

@@ -8,6 +8,7 @@ import { getQuote, isMarketFailing } from "@/services/market";
 import { computePortfolio } from "@/services/portfolio";
 import { evaluateMonitor } from "@/services/risk";
 import { expireDueApprovals, syncApprovals } from "@/services/trading";
+import { checkPriceAlerts } from "@/services/alerts";
 import { newId, nowIso } from "@/lib/util";
 import type { RiskEvent } from "@/types";
 
@@ -80,4 +81,5 @@ export async function runMaintenance(): Promise<void> {
   await expireDueApprovals();
   await syncApprovals();
   await runMonitor();
+  await checkPriceAlerts();
 }

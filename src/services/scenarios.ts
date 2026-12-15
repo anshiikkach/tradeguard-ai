@@ -9,6 +9,7 @@ import { acceptProposal } from "@/services/ai";
 import { repo } from "@/services/database";
 import { computePortfolio } from "@/services/portfolio";
 import { applyDecision, placeOrder } from "@/services/trading";
+import { createPriceAlert } from "@/services/alerts";
 
 export const SCENARIOS = [
   { id: "normal-trade", title: "Normal trade", description: "Buys a small position (below every limit). Executes immediately." },
@@ -19,6 +20,7 @@ export const SCENARIOS = [
   { id: "market-data-failure", title: "Market data failure", description: "Marks market data stale: trades are blocked and a system risk event is raised." },
   { id: "approval-timeout", title: "Approval timeout", description: "Creates a pending approval and ages it past its expiry; it expires and never executes." },
   { id: "duplicate-response", title: "Duplicate human response", description: "Creates an approval, answers it twice; the second response cannot execute again." },
+  { id: "price-alert", title: "Price target alert", description: "Sets a buy target ~3% below WIPRO, then moves the price down to hit it. M91 alerts you with a one-tap Buy response." },
   { id: "restore", title: "Restore market data", description: "Clears all shocks and failures so trading and monitoring recover." },
 ] as const;
 export type ScenarioId = (typeof SCENARIOS)[number]["id"];
@@ -42,7 +44,7 @@ export async function runScenario(id: string): Promise<{ message: string; approv
       return { message: `Order ${r.order.id} is ${r.order.status}.` };
     }
     case "high-value-trade": {
-      const r = await placeOrder({ symbol: "TCS", type: "BUY", quantity: qtyFor("TCS", 80_000), idempotencyKey: key() });
+      const r = await placeOrder({ symbol: "TCS", type: "BUY", quantity: qtyFor("TCS", 80_000), idempotencyKey: key(), forceApproval: true });
       return { message: `Order ${r.order.id} is ${r.order.status}. ${r.approval ? `Approval ${r.approval.id}: delivery ${r.approval.deliveryStatus}.` : ""}`, approvalId: r.approval?.id };
     }
     case "ai-high-risk-trade": {
@@ -75,7 +77,7 @@ export async function runScenario(id: string): Promise<{ message: string; approv
       return { message: "Market data marked stale. Trades are blocked until you run 'Restore market data'." };
     }
     case "approval-timeout": {
-      const r = await placeOrder({ symbol: "RELIANCE", type: "BUY", quantity: qtyFor("RELIANCE", 70_000), idempotencyKey: key() });
+      const r = await placeOrder({ symbol: "RELIANCE", type: "BUY", quantity: qtyFor("RELIANCE", 70_000), idempotencyKey: key(), forceApproval: true });
       if (!r.approval) return { message: "Trade did not need approval." };
       const a = repo.approval(r.approval.id)!;
       repo.saveApproval({ ...a, expiresAt: new Date(Date.now() - 1000).toISOString() });
@@ -83,13 +85,20 @@ export async function runScenario(id: string): Promise<{ message: string; approv
       return { message: `Approval ${a.id} aged past expiry and was expired by the server; order is ${repo.order(r.order.id)?.status}.`, approvalId: a.id };
     }
     case "duplicate-response": {
-      const r = await placeOrder({ symbol: "AXISBANK", type: "BUY", quantity: qtyFor("AXISBANK", 60_000), idempotencyKey: key() });
+      const r = await placeOrder({ symbol: "AXISBANK", type: "BUY", quantity: qtyFor("AXISBANK", 60_000), idempotencyKey: key(), forceApproval: true });
       if (!r.approval) return { message: "Trade did not need approval." };
       if (getM91().mode !== "mock") return { message: `Approval ${r.approval.id} is waiting for a real human in M91. Answer it twice in the app to see the duplicate ignored.`, approvalId: r.approval.id };
       mockRespond(r.approval.customId, "Approve");
       const first = await applyDecision(r.approval.id, "Approve", "mock-human");
       const second = await applyDecision(r.approval.id, "Approve", "mock-human");
       return { message: `First response: ${first.result} (order ${repo.order(r.order.id)?.status}). Second response: ${second.result}. The trade executed once.`, approvalId: r.approval.id };
+    }
+    case "price-alert": {
+      const price = px("WIPRO");
+      createPriceAlert({ symbol: "WIPRO", direction: "BELOW", targetPrice: Math.round(price * 0.97), side: "BUY", quantity: 10 });
+      setShock("WIPRO", 0.95);
+      await runMaintenance();
+      return { message: "Alert set at about -3% and WIPRO then dropped 5%: the target was hit and M91 was asked to alert you." };
     }
     case "restore": {
       clearShocks();

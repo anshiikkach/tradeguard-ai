@@ -15,7 +15,7 @@ const base = (o: Partial<TradeRiskInput> = {}): TradeRiskInput => ({
   heldValue: 0,
   portfolioValue: toPaise(1_000_000),
   stale: false,
-  settings: defaultSettings(),
+  settings: { ...defaultSettings(), manualHighValueApproval: true },
   ...o,
 });
 
@@ -29,6 +29,12 @@ describe("risk engine", () => {
     const r = evaluateTrade(base({ quantity: 80 }));
     expect(r.approvalCodes).toContain("HIGH_VALUE");
     expect(["HIGH", "CRITICAL"]).toContain(r.level);
+  });
+  it("manual high-value trades need no approval by default (order-panel trades execute immediately)", () => {
+    const r = evaluateTrade(base({ quantity: 80, settings: defaultSettings() }));
+    expect(r.approvalCodes).toEqual([]);
+    expect(r.reasons.join(" ")).toContain("no approval needed");
+    expect(evaluateTrade(base({ quantity: 80, source: "AI", settings: defaultSettings() })).approvalCodes).toContain("HIGH_VALUE");
   });
   it("does not flag exactly the threshold", () => {
     expect(evaluateTrade(base({ quantity: 50 })).approvalCodes).not.toContain("HIGH_VALUE");

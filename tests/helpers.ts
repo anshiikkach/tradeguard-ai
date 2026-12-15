@@ -1,5 +1,5 @@
 import { beforeEach } from "vitest";
-import { createStore, setStore } from "@/services/database";
+import { createStore, repo, setStore } from "@/services/database";
 import { clearShocks, getQuote, setMarketFailure } from "@/services/market";
 import { toPaise } from "@/lib/money";
 
@@ -12,6 +12,8 @@ export function setupFreshStore() {
     delete process.env.M91_AUTHORIZED_RESPONDER_IDS;
     delete process.env.GEMINI_API_KEY;
     setStore(createStore("memory"));
+    // Most tests exercise the approval workflow, so turn on approval for manual high-value trades.
+    repo.saveSettings({ ...repo.settings(), manualHighValueApproval: true });
     clearShocks();
     setMarketFailure(false);
   });

@@ -16,7 +16,7 @@ import { appEnv } from "@/config/env";
 import { toPaise } from "@/lib/money";
 import { newId, nowIso } from "@/lib/util";
 import { SYMBOLS } from "@/config/stocks";
-import type { ActivityLog, ApprovalRequest, Holding, RiskEvent, Settings, TradeOrder, Wallet, AiProposal } from "@/types";
+import type { ActivityLog, ApprovalRequest, Holding, PriceAlert, RiskEvent, Settings, TradeOrder, Wallet, AiProposal } from "@/types";
 
 export const INITIAL_BALANCE = toPaise(1_000_000);
 
@@ -167,6 +167,7 @@ export const defaultSettings = (): Settings => ({
   approvalTimeoutMin: 30,
   priceMoveTolerancePct: 2,
   monitorEnabled: true,
+  manualHighValueApproval: false,
   watchlist: SYMBOLS.slice(0, 4),
 });
 
@@ -216,6 +217,9 @@ export const repo = {
   riskEvent: (id: string) => db().get<RiskEvent>("riskEvents", id),
   riskEvents: () => db().list<RiskEvent>("riskEvents").sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   saveRiskEvent: (e: RiskEvent) => db().put("riskEvents", e.id, e),
+  priceAlerts: () => db().list<PriceAlert>("priceAlerts").sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+  priceAlert: (id: string) => db().get<PriceAlert>("priceAlerts", id),
+  savePriceAlert: (a: PriceAlert) => db().put("priceAlerts", a.id, a),
   proposal: (id: string) => db().get<AiProposal>("proposals", id),
   saveProposal: (p: AiProposal) => db().put("proposals", p.id, p),
   meta: <T>(key: string) => db().get<T>("meta", key),
