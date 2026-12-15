@@ -145,3 +145,34 @@ describe("risk monitor (mock M91)", () => {
     expect(repo.riskEvents().filter((e) => e.type === "MARKET_DATA" && e.status !== "RESOLVED")).toHaveLength(0);
   });
 });
+
+describe("custom responses", () => {
+  it("Approve half executes half the quantity", async () => {
+    const r = await big();
+    expect(r.approval?.options).toEqual(["Approve", "Approve half", "Reject"]);
+    await applyDecision(r.approval!.id, "Approve half", "h");
+    expect(repo.order(r.order.id)?.status).toBe("EXECUTED");
+    expect(repo.holding("TCS")?.quantity).toBe(Math.floor(r.order.quantity / 2));
+  });
+
+  it("Sell position (price-drop) sells only because the human chose it; Acknowledge does not", async () => {
+    await placeOrder({ symbol: "SBIN", type: "BUY", quantity: 20 });
+    setShock("SBIN", 0.9);
+    await runMonitor();
+    const ap = repo.approvals().find((a) => a.kind === "PRICE_DROP")!;
+    expect(ap.options).toEqual(["Acknowledge", "Sell position"]);
+    await applyDecision(ap.id, "Sell position", "h");
+    expect(repo.holding("SBIN")).toBeUndefined();
+    expect(repo.orders().some((o) => o.symbol === "SBIN" && o.type === "SELL" && o.status === "EXECUTED")).toBe(true);
+  });
+
+  it("Resume trading / Keep paused map to the pause decision", async () => {
+    for (const s of ["RELIANCE", "TCS", "HDFCBANK", "ICICIBANK", "AXISBANK", "WIPRO"]) await placeOrder({ symbol: s, type: "BUY", quantity: qtyFor(s, 48_000) });
+    for (const h of repo.holdings()) setShock(h.symbol, 0.7);
+    await runMonitor();
+    const ap = repo.approvals().find((a) => a.kind === "RESUME_TRADING")!;
+    expect(ap.options).toEqual(["Resume trading", "Keep paused"]);
+    await applyDecision(ap.id, "Keep paused", "h");
+    expect(repo.wallet().tradingPaused).toBe(true);
+  });
+});

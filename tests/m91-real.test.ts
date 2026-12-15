@@ -42,7 +42,7 @@ describe("real M91 provider (fetch mocked; no real requests)", () => {
     expect(r.approval?.m91Ref).toBe("alert1");
     const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(sent.customId).toBe(r.approval!.customId);
-    expect(sent.responseOptions.map((o: { label: string }) => o.label)).toEqual(["Approve", "Reject"]);
+    expect(sent.responseOptions.map((o: { label: string }) => o.label)).toEqual(["Approve", "Approve half", "Reject"]);
 
     // pending: decision null -> nothing happens
     fetchMock.mockResolvedValue(json({ success: true, data: { decision: null, status: "OPEN" } }));

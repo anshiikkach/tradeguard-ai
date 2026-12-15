@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { AlertTriangle, Check, Clock, Play, RefreshCcw, ShieldAlert, X } from "lucide-react";
+import { AlertTriangle, Clock, Play, RefreshCcw, ShieldAlert } from "lucide-react";
 import { api, fmtTime, useApi } from "@/lib/client";
 import { formatInr } from "@/lib/money";
 import { Badge, Button, Card, CardTitle, Empty, ErrorState, Skeleton, cn } from "@/components/ui";
@@ -98,13 +98,12 @@ export default function ApprovalsPage() {
               {a.deliveryError && <p className="mt-2 flex gap-1 text-xs text-down"><AlertTriangle className="h-4 w-4 shrink-0" />{a.deliveryError}</p>}
               {a.note && <p className="mt-2 text-xs text-muted">{a.note}</p>}
               <div className="mt-3 flex flex-wrap gap-2">
-                {a.status === "PENDING" && mock && a.deliveryStatus === "MOCK_SENT" && (a.kind === "TRADE" || a.kind === "RESUME_TRADING") && (<>
-                  <Button size="sm" variant="up" busy={busy === a.id + "A"} onClick={() => act(a.id + "A", () => api(`/api/approvals/${a.id}/mock-respond`, { method: "POST", body: { decision: "Approve" } }), "Mock human approved.")}><Check className="h-4 w-4" /> Mock approve</Button>
-                  <Button size="sm" variant="down" busy={busy === a.id + "R"} onClick={() => act(a.id + "R", () => api(`/api/approvals/${a.id}/mock-respond`, { method: "POST", body: { decision: "Reject" } }), "Mock human rejected.")}><X className="h-4 w-4" /> Mock reject</Button>
-                </>)}
-                {a.status === "PENDING" && mock && a.deliveryStatus === "MOCK_SENT" && (a.kind === "PRICE_DROP" || a.kind === "MARKET_DATA") && (
-                  <Button size="sm" variant="primary" busy={busy === a.id + "K"} onClick={() => act(a.id + "K", () => api(`/api/approvals/${a.id}/mock-respond`, { method: "POST", body: { decision: "Acknowledge" } }), "Mock human acknowledged.")}><Check className="h-4 w-4" /> Mock acknowledge</Button>
-                )}
+                {a.status === "PENDING" && mock && a.deliveryStatus === "MOCK_SENT" && (a.options ?? []).map((label) => (
+                  <Button key={label} size="sm" variant={/reject|keep/i.test(label) ? "down" : /sell/i.test(label) ? "warn" : /half|acknowledge/i.test(label) ? "primary" : "up"} busy={busy === a.id + label}
+                    onClick={() => act(a.id + label, () => api(`/api/approvals/${a.id}/mock-respond`, { method: "POST", body: { decision: label } }), `Mock human chose "${label}".`)}>
+                    Mock: {label}
+                  </Button>
+                ))}
                 {failedDelivery(a) && <Button size="sm" variant="warn" busy={busy === a.id + "S"} onClick={() => act(a.id + "S", () => api(`/api/approvals/${a.id}/resend`, { method: "POST" }), "Re-sent to M91.")}><RefreshCcw className="h-4 w-4" /> Retry M91 request</Button>}
                 {a.status === "PENDING" && a.orderId && <Button size="sm" busy={busy === a.id + "C"} onClick={() => act(a.id + "C", () => api(`/api/trades/${a.orderId}/cancel`, { method: "POST" }), "Order cancelled.")}>Cancel order</Button>}
                 {a.status === "EXPIRED" && a.kind !== "TRADE" && <Button size="sm" busy={busy === a.id + "S"} onClick={() => act(a.id + "S", () => api(`/api/approvals/${a.id}/resend`, { method: "POST" }), "Attention requested again.")}>Request attention again</Button>}

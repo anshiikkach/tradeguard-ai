@@ -15,7 +15,16 @@ Responses are read from `data` in the `{success, data}` envelope. `delivered: 0`
 
 ## Answers
 
-Trade and resume-trading requests offer **Approve** / **Reject** (both SHARED: one person's answer settles it). Price-drop and market-data events offer **Acknowledge**. We compare `decision.label`; anything else is ignored and the request stays pending. A rejection is a decision and never executes.
+All options are SHARED (one person's answer settles the alert). Defined in `optionsFor()` / `classify()` in `src/services/approvals.ts`:
+
+| Request | Buttons | Effect |
+|---|---|---|
+| Trade | **Approve**, **Approve half** (only when qty ≥ 2), **Reject** | Execute as asked / execute half the quantity / never execute (all after revalidation) |
+| Loss pause | **Resume trading**, **Keep paused** | Unpause after policy check / stay paused |
+| Price drop | **Acknowledge**, **Sell position** | Record review / sell the whole position through the normal trading engine (human-chosen, never automatic) |
+| Market data | **Acknowledge** | Record review; trading resumes only when data is valid |
+
+We compare `decision.label`. Any label `classify()` does not know is ignored and the request stays pending. A rejection is a decision and never executes.
 
 ## Callbacks
 

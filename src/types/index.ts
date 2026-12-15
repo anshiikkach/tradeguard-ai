@@ -79,6 +79,8 @@ export interface ApprovalRequest {
   tradeValue?: Paise;
   approvedPrice?: Paise;
   exceptions: RuleCode[];
+  /** Response buttons offered to the human in M91. */
+  options: string[];
   m91Ref?: string;
   /** Our correlation id, also used as the M91 customId. */
   customId: string;

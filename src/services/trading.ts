@@ -40,6 +40,8 @@ export interface PlaceOrderInput {
   source?: OrderSource;
   proposalId?: string;
   idempotencyKey?: string;
+  /** Server-side only: rule exceptions already granted by a human decision (never set from request bodies). */
+  preApproved?: RuleCode[];
 }
 export interface PlaceOrderResult {
   order: TradeOrder;
@@ -154,7 +156,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
       repo.log("TRADE_BLOCKED", `Trade on ${symbol} blocked: market data unavailable`, symbol);
       throw e;
     }
-    const risk = evaluateTrade({ ...riskContext(symbol, type, quantity as number, quote.price, source, aiRisk) });
+    const risk = evaluateTrade({ ...riskContext(symbol, type, quantity as number, quote.price, source, aiRisk, input.preApproved) });
     if (risk.blocked) {
       repo.log("TRADE_BLOCKED", `${type} ${quantity} ${symbol} blocked: ${risk.blocked.message}`, symbol);
       throw new AppError(risk.blocked.code, risk.blocked.message, risk.blocked.code === "MARKET_DATA_UNAVAILABLE" ? 503 : 409);
@@ -183,7 +185,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     repo.log("ORDER_CREATED", `${source} ${type} ${quantity} ${symbol} created (risk ${risk.level})`, order.id);
 
     if (!risk.approvalCodes.length) {
-      applyExecution(order, quote.price, []);
+      applyExecution(order, quote.price, input.preApproved ?? []);
       return { order, duplicate: false };
     }
     const approval = createApprovalRecord({
@@ -256,6 +258,7 @@ function expireApprovalTx(a: ApprovalRequest, note: string) {
  */
 export async function applyDecision(approvalId: string, label: string | null, responder?: string): Promise<DecisionResult> {
   const store = getStore();
+  const post: { sellSymbol?: string } = {};
 
   const res = store.tx((): DecisionResult => {
     const a = repo.approval(approvalId);
@@ -284,6 +287,15 @@ export async function applyDecision(approvalId: string, label: string | null, re
 
     if (a.kind === "TRADE") {
       const o = repo.order(a.orderId!)!;
+      if (d === "APPROVE_HALF") {
+        const half = Math.max(1, Math.floor(o.quantity / 2));
+        o.quantity = half;
+        o.totalValue = o.requestedPrice * half;
+        a.quantity = half;
+        a.tradeValue = o.totalValue;
+        a.note = `Human approved half size (${half} shares).`;
+        o.timeline.push({ at: nowIso(), status: "NOTE", note: `Human chose "Approve half": quantity reduced to ${half}.` });
+      }
       if (d === "REJECT") {
         a.status = "REJECTED";
         repo.saveApproval(a);
@@ -373,7 +385,11 @@ export async function applyDecision(approvalId: string, label: string | null, re
       return { result: "applied", detail: "Trading resumed.", approval: a };
     }
 
-    // PRICE_DROP / MARKET_DATA: acknowledgement only; never sells automatically.
+    // PRICE_DROP / MARKET_DATA. Nothing is ever sold automatically; selling only happens if the human picks "Sell position".
+    if (d === "SELL" && a.symbol) {
+      post.sellSymbol = a.symbol;
+      a.note = "Human chose to sell the position (executed through the normal trading engine).";
+    }
     a.status = "ACKNOWLEDGED";
     repo.saveApproval(a);
     const ev = a.riskEventId ? repo.riskEvent(a.riskEventId) : undefined;
@@ -384,6 +400,18 @@ export async function applyDecision(approvalId: string, label: string | null, re
 
   if (res.result === "applied" || res.result === "reapproval" || res.result === "expired") {
     if (res.approval.status !== "PENDING") await closeAlert(res.approval);
+  }
+  if (post.sellSymbol) {
+    const h = repo.holding(post.sellSymbol);
+    if (h) {
+      try {
+        const r = await placeOrder({ symbol: post.sellSymbol, type: "SELL", quantity: h.quantity, idempotencyKey: `apr-${approvalId}-sell`, preApproved: ["HIGH_VALUE"] });
+        res.detail = `Sold ${h.quantity} ${post.sellSymbol}: ${r.order.status}.`;
+      } catch (e) {
+        res.detail = `Sell could not run: ${e instanceof Error ? e.message : "error"}`;
+        repo.log("SELL_FAILED", res.detail, approvalId);
+      }
+    }
   }
   if (res.newApproval) {
     const level = (res.newApproval.orderId && repo.order(res.newApproval.orderId)?.riskLevel) || "HIGH";
