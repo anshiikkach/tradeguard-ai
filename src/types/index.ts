@@ -1,0 +1,165 @@
+/** All money is stored as integer paise (1 INR = 100 paise). */
+export type Paise = number;
+export type TradeType = "BUY" | "SELL";
+export type OrderSource = "MANUAL" | "AI";
+export type RiskLevel = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+export type OrderStatus =
+  | "CREATED"
+  | "PENDING_APPROVAL"
+  | "APPROVED"
+  | "REJECTED"
+  | "EXECUTED"
+  | "CANCELLED"
+  | "EXPIRED"
+  | "FAILED";
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED" | "ACKNOWLEDGED";
+export type ApprovalKind = "TRADE" | "RESUME_TRADING" | "PRICE_DROP" | "MARKET_DATA";
+export type DeliveryStatus = "PENDING" | "SENT" | "MOCK_SENT" | "FAILED";
+/** Rules whose exception a human approval can grant. */
+export type RuleCode = "HIGH_VALUE" | "AI_TRADE" | "CONCENTRATION";
+
+export interface Wallet {
+  id: "wallet";
+  initialBalance: Paise;
+  availableBalance: Paise;
+  tradingPaused: boolean;
+  pauseReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Holding {
+  id: string; // symbol
+  symbol: string;
+  quantity: number;
+  /** Total cost basis in paise; average price = totalCost / quantity. */
+  totalCost: Paise;
+  updatedAt: string;
+}
+
+export interface TimelineEntry {
+  at: string;
+  status: OrderStatus | "NOTE";
+  note: string;
+}
+
+export interface TradeOrder {
+  id: string;
+  symbol: string;
+  type: TradeType;
+  quantity: number;
+  requestedPrice: Paise;
+  executionPrice?: Paise;
+  totalValue: Paise;
+  status: OrderStatus;
+  riskLevel: RiskLevel;
+  riskReasons: string[];
+  source: OrderSource;
+  approvalId?: string;
+  proposalId?: string;
+  realizedPnl?: Paise;
+  failureReason?: string;
+  idempotencyKey?: string;
+  createdAt: string;
+  updatedAt: string;
+  executedAt?: string;
+  timeline: TimelineEntry[];
+}
+
+export interface ApprovalRequest {
+  id: string;
+  kind: ApprovalKind;
+  orderId?: string;
+  riskEventId?: string;
+  title: string;
+  riskReason: string;
+  symbol?: string;
+  tradeType?: TradeType;
+  quantity?: number;
+  tradeValue?: Paise;
+  approvedPrice?: Paise;
+  exceptions: RuleCode[];
+  m91Ref?: string;
+  /** Our correlation id, also used as the M91 customId. */
+  customId: string;
+  mode: "mock" | "real";
+  deliveryStatus: DeliveryStatus;
+  deliveryError?: string;
+  status: ApprovalStatus;
+  decision?: string;
+  responder?: string;
+  supersededBy?: string;
+  note?: string;
+  createdAt: string;
+  expiresAt: string;
+  respondedAt?: string;
+}
+
+export interface RiskEvent {
+  id: string;
+  type: "PORTFOLIO_LOSS" | "PRICE_DROP" | "MARKET_DATA";
+  severity: RiskLevel;
+  symbol?: string;
+  description: string;
+  status: "OPEN" | "ACKNOWLEDGED" | "RESOLVED";
+  dedupKey: string;
+  approvalId?: string;
+  createdAt: string;
+  resolvedAt?: string;
+}
+
+export interface Settings {
+  id: "settings";
+  highValueThreshold: Paise;
+  aiTradeThreshold: Paise;
+  dailyLossPct: number;
+  priceDropPct: number;
+  concentrationPct: number;
+  approvalTimeoutMin: number;
+  priceMoveTolerancePct: number;
+  monitorEnabled: boolean;
+  watchlist: string[];
+}
+
+export interface ActivityLog {
+  id: string;
+  eventType: string;
+  description: string;
+  relatedId?: string;
+  at: string;
+}
+
+export interface Quote {
+  symbol: string;
+  name: string;
+  price: Paise;
+  prevClose: Paise;
+  open: Paise;
+  high: Paise;
+  low: Paise;
+  change: Paise;
+  changePct: number;
+  asOf: string;
+  stale: boolean;
+  simulated: true;
+}
+
+export interface Candle {
+  time: string; // YYYY-MM-DD
+  open: Paise;
+  high: Paise;
+  low: Paise;
+  close: Paise;
+}
+
+export interface AiProposal {
+  id: string;
+  symbol: string;
+  action: TradeType;
+  quantity: number;
+  estimatedValue: Paise;
+  price: Paise;
+  riskLevel: RiskLevel;
+  explanation: string;
+  createdAt: string;
+}

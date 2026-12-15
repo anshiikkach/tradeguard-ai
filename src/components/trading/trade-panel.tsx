@@ -1,0 +1,85 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { AlertTriangle } from "lucide-react";
+import { api, uid, useApi } from "@/lib/client";
+import { formatInr } from "@/lib/money";
+import { Button, Card, CardTitle, Dialog, inputCls } from "@/components/ui";
+import { useToast } from "@/components/ui/toast";
+import { useShell } from "@/components/layout/app-shell";
+import type { Quote, Settings, TradeOrder, ApprovalRequest } from "@/types";
+
+export function TradePanel({ quote, initialType = "BUY", heldQty, onDone }: { quote: Quote; initialType?: "BUY" | "SELL"; heldQty: number; onDone?: () => void }) {
+  const toast = useToast();
+  const { data: shell, reload } = useShell();
+  const settings = useApi<{ settings: Settings }>("/api/settings").data?.settings;
+  const [type, setType] = useState<"BUY" | "SELL">(initialType);
+  const [qty, setQty] = useState("1");
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [key, setKey] = useState(uid());
+
+  const q = Number(qty);
+  const valid = Number.isInteger(q) && q > 0;
+  const value = valid ? quote.price * q : 0;
+  const cash = shell?.portfolio.cash ?? 0;
+  const needsApproval = !!settings && valid && value > settings.highValueThreshold;
+  const problem = !valid ? "Enter a whole number of shares." : type === "BUY" && value > cash ? "Not enough virtual balance." : type === "SELL" && q > heldQty ? `You only hold ${heldQty} shares.` : quote.stale ? "Market data is stale; trading is blocked." : shell?.portfolio.tradingPaused ? "Trading is paused pending human review." : "";
+
+  async function submit() {
+    setBusy(true);
+    try {
+      const r = await api<{ order: TradeOrder; approval?: ApprovalRequest; duplicate: boolean }>("/api/trades", { method: "POST", body: { symbol: quote.symbol, type, quantity: q, idempotencyKey: key } });
+      if (r.order.status === "EXECUTED") toast(`${type} ${q} ${quote.symbol} executed at ${formatInr(r.order.executionPrice ?? 0)}.`, "ok");
+      else if (r.order.status === "PENDING_APPROVAL") toast(r.approval?.deliveryStatus === "FAILED" ? "Held for approval, but the M91 request failed. Open Risk & Approvals to retry." : "Held for human approval via M91. No money moved yet.", "info");
+      else toast(`Order ${r.order.status}.`, "info");
+      setKey(uid());
+      setOpen(false);
+      await reload();
+      onDone?.();
+    } catch (e) {
+      toast((e as Error).message, "err");
+      setOpen(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardTitle>Order panel</CardTitle>
+      <div className="mb-3 grid grid-cols-2 gap-2">
+        <Button variant={type === "BUY" ? "up" : "ghost"} onClick={() => setType("BUY")}>Buy</Button>
+        <Button variant={type === "SELL" ? "down" : "ghost"} onClick={() => setType("SELL")}>Sell</Button>
+      </div>
+      <label className="text-xs text-muted" htmlFor="qty">Quantity (whole shares)</label>
+      <input id="qty" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/[^0-9]/g, ""))} className={inputCls} />
+      <dl className="mt-3 space-y-1.5 text-sm">
+        <Row k="Price (simulated)" v={formatInr(quote.price)} />
+        <Row k="Estimated value" v={formatInr(value)} />
+        <Row k="Available balance" v={formatInr(cash)} />
+        <Row k="Current holding" v={`${heldQty} shares`} />
+      </dl>
+      {needsApproval && (
+        <p className="mt-3 flex gap-2 rounded-lg border border-warn/30 bg-warn/10 p-2 text-xs text-warn">
+          <AlertTriangle className="h-4 w-4 shrink-0" /> Above {formatInr(settings!.highValueThreshold)}: this will pause as PENDING_APPROVAL until a human answers through M91 ({shell?.m91.mode ?? "mock"} mode).
+        </p>
+      )}
+      {problem && valid === false ? null : problem && <p className="mt-3 text-xs text-down">{problem}</p>}
+      <Button className="mt-4 w-full" variant={type === "BUY" ? "up" : "down"} disabled={!!problem} onClick={() => { setKey(uid()); setOpen(true); }}>
+        {type === "BUY" ? "Review buy" : "Review sell"}
+      </Button>
+      <p className="mt-2 text-[11px] text-muted">Risk limits are set in <Link href="/settings" className="underline">Settings</Link>. Prices are simulated.</p>
+
+      <Dialog open={open} onClose={() => !busy && setOpen(false)} title={`Confirm ${type} ${quote.symbol}`}
+        footer={<><Button onClick={() => setOpen(false)} disabled={busy}>Cancel</Button><Button variant="primary" busy={busy} onClick={submit}>Confirm {type.toLowerCase()}</Button></>}>
+        <p>{type} <b className="text-fg">{q}</b> × {quote.symbol} at {formatInr(quote.price)} ≈ <b className="text-fg">{formatInr(value)}</b> of virtual money.</p>
+        {needsApproval && <p className="mt-2 text-warn">A human must approve this in M91 before it executes. Nothing is deducted until then.</p>}
+      </Dialog>
+    </Card>
+  );
+}
+
+const Row = ({ k, v }: { k: string; v: string }) => (
+  <div className="flex justify-between"><dt className="text-muted">{k}</dt><dd className="tabular-nums">{v}</dd></div>
+);
