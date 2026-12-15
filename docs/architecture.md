@@ -13,6 +13,10 @@ One Next.js app: React pages in `src/app`, JSON API routes in `src/app/api`, log
 | `portfolio.ts` | Valuation, P&L, allocation, performance snapshots. |
 | `ai.ts` | Gemini + demo assistant; validates proposals. |
 | `m91.ts` | Mock and real providers. |
+| `conditional.ts` | Limit, stop-loss, trailing-stop and target+stop-loss (OCO) orders; fires each once, then calls `placeOrder`. |
+| `alerts.ts` | Price-target alerts that raise an M91 request (they never trade by themselves). |
+| `funds.ts`, `charges.ts` | Virtual deposits/withdrawals; simulated brokerage and tax estimate. |
+| `indices.ts`, `reports.ts` | Simulated index baskets; P&L, win-rate and sector reports. |
 | `scenarios.ts` | Demo scenarios that call the services above. |
 
 **Money** is integer paise. Cost basis is stored as `totalCost`; average = totalCost / qty; partial sells remove proportional cost.
@@ -26,3 +30,7 @@ One Next.js app: React pages in `src/app`, JSON API routes in `src/app/api`, log
 **Reference price for the drop rule** is the previous close. Daily loss = Σ holdings × (price − previous close) relative to start-of-day value.
 
 **Concurrency:** all state changes run in one synchronous `BEGIN IMMEDIATE` transaction inside a single process. This is a serialized-execution strategy, not a distributed-lock guarantee.
+
+**Resting orders** are not part of the order state machine until they trigger: a `ConditionalOrder` (`OPEN → TRIGGERED | CANCELLED | FAILED`) is claimed inside a transaction (so it fires once), then a normal `MANUAL` order is placed with idempotency key `cond:<id>`, so funds, holdings, pause and stale-data checks all apply. Trailing stops only ever ratchet up; a target+stop pair cancels its sibling in the same transaction and commits its shares once.
+
+**AI routing:** `askAssistant` answers routine questions from local data, calls Gemini only for open-ended ones, caches answers, and backs off after a 429.

@@ -1,7 +1,18 @@
 {
   "name": "tradeguard-ai",
   "version": "0.1.0",
+  "description": "AI paper-trading app where risky trades stop and ask a human through M91. AI trades smarter. Humans stay in control.",
+  "license": "MIT",
   "private": true,
+  "keywords": [
+    "paper-trading",
+    "nextjs",
+    "typescript",
+    "m91",
+    "human-in-the-loop",
+    "approvals",
+    "gemini"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",

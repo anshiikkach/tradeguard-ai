@@ -2,7 +2,7 @@
 
 **What the docs say** (https://embarko.ai/docs/data.md): Embarko provides each server app a folder at `DATA_DIR` that survives redeploys; use **SQLite** with the file inside it. There is **no managed database**, and data is **not backed up**.
 
-**What TradeGuard does:** `src/services/database.ts` stores JSON documents in one table (`docs(col, id, json)`) in `DATA_DIR/tradeguard.db` using Node's built-in `node:sqlite` (no ORM, no extra dependency). Logical collections: wallet, holdings, orders (also the transaction history), approvals, riskEvents, settings, activity, proposals, meta, snapshots, idem (idempotency keys).
+**What TradeGuard does:** `src/services/database.ts` stores JSON documents in one table (`docs(col, id, json)`) in `DATA_DIR/tradeguard.db` using Node's built-in `node:sqlite` (no ORM, no extra dependency). Logical collections: wallet, holdings, orders (also the transaction history), approvals, riskEvents, settings, activity, proposals, meta, snapshots, idem (idempotency keys), priceAlerts, condOrders (open orders), fundTxs.
 
 - Unique constraints: primary key `(col, id)`; `insert()` is `INSERT OR IGNORE`.
 - Transactions: `tx()` = `BEGIN IMMEDIATE … COMMIT/ROLLBACK`. Safe for a single process.

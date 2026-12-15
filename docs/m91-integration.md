@@ -41,4 +41,4 @@ M91 can POST to `callbackUrl`, but its HMAC secret is not exposed yet, so TradeG
 
 ## Status
 
-Implemented from the docs; covered by tests with a mocked `fetch`. **Not yet verified against live M91** (needs a real send link and an accepted channel member). Nothing is sent at startup, seeding or in tests.
+Covered by tests with a mocked `fetch`. **Verified live once** against a real channel: connection test, alert delivery, and the **Approve half**, **Reject** and price-alert **Buy N** answers. **Not yet verified live:** plain Approve, Dismiss, Resume trading / Keep paused, Sell position. Nothing is sent at startup, seeding or in tests.

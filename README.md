@@ -6,17 +6,6 @@ TradeGuard AI is an open-source **paper-trading** web app (virtual money, simula
 
 > ⚠️ Paper trading only. No real money, brokerage, or payments. Prices are **simulated**, not live exchange data. AI output is educational, not financial advice.
 
-## Trading-site features
-
-- **Order types:** Market, **Limit** (buy lower / sell higher) and **Stop-loss** (sell on a fall). Limit and stop-loss orders rest in *Portfolio → Open orders* and execute at market through the normal engine when the trigger is hit (checked whenever the app serves requests; no background worker). Nothing is reserved while they wait; funds and holdings are checked at trigger time.
-- **Price alerts** (M91): bell button on each stock page, plus the Portfolio page.
-- **Charges:** brokerage, STT, GST, exchange, SEBI and stamp duty are estimated in the order panel and can be applied to trades (Settings, off by default). Approximate, educational rates.
-- **Virtual funds:** add or withdraw paper money (Portfolio). No payments of any kind.
-- **Tradebook & funds ledger:** CSV export from Trade History / Portfolio.
-- **More order types:** **Trailing stop** (stop ratchets up as the price rises, never down) and **Target + Stop-loss** pair (one fires, the other is cancelled; the pair commits the shares once).
-- **Reports:** realized P&L by month and by stock, win rate, charges paid, sector allocation. **Notification centre:** bell in the top bar with recent activity.
-- **Market overview:** simulated NIFTY 50, SENSEX, BANK NIFTY and NIFTY IT (equal-weighted baskets of the simulated stocks, not the real indices) in a ticker strip and a chart on Markets, plus market breadth, top gainers/losers, 6-month high/low per stock.
-
 ## The problem
 
 Automated and AI-assisted trading is fast, but a risky order (large size, heavy concentration, a sharp loss) should not execute just because software decided so. Notifications by email or chat are quiet and easy to miss. The decision needs an *interruption that a person must answer*, with a record of who decided.
@@ -33,15 +22,23 @@ So M91 connects **software** (the trading engine), **AI** (the assistant that pr
 
 ## Key features
 
-- Seven pages: Dashboard, Markets (+ watchlist and stock detail), Portfolio, AI Assistant, Risk & Approvals, Trade History, Settings.
-- Virtual wallet of INR 10,00,000, integer-paise money maths, weighted-average cost, realised/unrealised P&L.
-- Seeded, reproducible simulated prices for 10 Indian stocks, candlestick charts (TradingView Lightweight Charts).
-- Deterministic risk engine: high-value trade (> INR 50,000), AI trade limits, daily portfolio loss (5%), sudden drop (5%), concentration (30%), market-data failure.
-- Strict order state machine, idempotent submissions, duplicate-response protection, approval expiry, price-move revalidation.
-- Gemini assistant (or a clearly labelled deterministic demo assistant) with validated, structured trade proposals that can never execute themselves.
-- **Price-target alerts** (Portfolio page and order panel): "tell me via M91 when WIPRO falls to ₹450"; optional one-tap Buy/Sell response.
-- Manual order-panel trades execute immediately (no approval) unless you turn that on in Settings.
-- Protected demo scenario panel that drives the *real* trading/risk/M91 logic.
+**Human-approval gate (the point of the project)**
+- Deterministic risk engine: high-value trade (> INR 50,000), AI trade limit, daily portfolio loss (5%), sudden price drop (5%), concentration (30%), market-data failure.
+- Strict order state machine, idempotent submissions, duplicate-response protection, approval expiry (silence is never approval), price-move revalidation.
+- Custom M91 answers: **Approve / Approve half / Reject** on trades, **Resume trading / Keep paused**, **Acknowledge / Sell position**, price-target **Buy N / Dismiss**.
+- Gemini assistant (or a clearly labelled deterministic assistant) whose structured trade proposals can never execute themselves. Routine questions are answered from app data without using Gemini quota; only open-ended ones go to Gemini, with caching and a quota cool-down.
+- Protected demo scenario panel that drives the *real* trading, risk and M91 logic.
+
+**Trading-site features**
+- Eight pages: Dashboard, Markets (watchlist, stock detail), Portfolio, AI Assistant, Risk & Approvals, Trade History, Reports, Settings.
+- Virtual wallet of INR 10,00,000 (integer paise), weighted-average cost, realised/unrealised P&L, **add/withdraw virtual funds**.
+- **Order types:** Market, **Limit**, **Stop-loss**, **Trailing stop**, and **Target + Stop-loss** pair (one fires, the other is cancelled). Resting orders live in *Portfolio → Open orders* and execute at market through the normal engine when triggered; they are checked whenever the app serves requests (no background worker) and reserve nothing while waiting.
+- Manual order-panel market trades execute immediately, like a normal trading site; M91 approval for them is an opt-in setting.
+- **Price alerts** via M91 (bell on each stock page, plus Portfolio), with a one-tap Buy/Sell response.
+- Optional simulated **charges** (brokerage, STT, GST, exchange, SEBI, stamp duty), estimated in the order panel and applied only if enabled in Settings.
+- **Reports** (realised P&L by month and stock, win rate, sector allocation), **tradebook and funds CSV export**, **notification centre**.
+- Simulated **NIFTY 50, SENSEX, BANK NIFTY, NIFTY IT** (equal-weighted baskets of the simulated stocks, not the real indices), market breadth, top gainers/losers, 6-month high/low.
+- Seeded, reproducible simulated prices for 10 Indian stocks and candlestick charts (TradingView Lightweight Charts).
 
 ## Tech stack
 
@@ -93,7 +90,7 @@ Requires **Node.js ≥ 22.13** (uses the built-in `node:sqlite`).
 
 ```bash
 git clone <repository-url>
-cd tradeguard-ai
+cd tradeguard-ai   # use the folder name git created
 npm install
 cp .env.example .env.local
 npm run dev
@@ -128,7 +125,7 @@ Embarko documents **no managed database**; persistence is a SQLite file under th
 
 ### Gemini
 
-Set `GEMINI_API_KEY`. The server sends your app data (prices, holdings) as context and requires a JSON answer; proposals are validated with Zod and priced from TradeGuard's own market data. Without a key the deterministic demo assistant answers and is labelled as such.
+Set `GEMINI_API_KEY` (default model `gemini-flash-lite-latest`; set `GEMINI_MODEL` if your key supports a different one). The server sends a compact slice of app data as context and requires a JSON answer; proposals are validated with Zod and priced from TradeGuard's own market data. To stay within free-tier quotas, routine questions (stock facts, portfolio, concentration, movers, a sample trade) are answered locally, only open-ended questions call Gemini, answers are cached for 5 minutes, and a 429 pauses Gemini calls for 10 minutes. Every reply says where it came from. Without a key the built-in assistant answers and is labelled as such.
 
 ### M91 (real mode)
 
@@ -141,14 +138,15 @@ How it works and what is and isn't verified: [docs/m91-integration.md](docs/m91-
 
 ## Demo
 
-Open **Risk & Approvals → Demo scenarios**: normal trade, high-value trade, AI high-risk trade, sudden drop, portfolio loss, market data failure, approval timeout, duplicate response, plus *Restore market data*. In mock mode use **Mock approve / Mock reject**; in real mode only the M91 app can answer. See [docs/demo-scenarios.md](docs/demo-scenarios.md).
+Open **Risk & Approvals → Demo scenarios**: normal trade, high-value trade, AI high-risk trade, sudden drop, portfolio loss, market data failure, approval timeout, duplicate response, price-target alert, plus *Restore market data*. In mock mode use **Mock approve / Mock reject**; in real mode only the M91 app can answer. See [docs/demo-scenarios.md](docs/demo-scenarios.md).
 
 ## Project structure
 
 ```
-src/app/            pages (dashboard, markets, portfolio, ai-assistant, approvals, history, settings) + api/
+src/app/            pages (dashboard, markets, portfolio, ai-assistant, approvals, history, reports, settings) + api/
 src/components/     ui/, layout/, charts/, trading/
-src/services/       database, market, risk, trading, approvals, monitor, portfolio, ai, m91, scenarios
+src/services/       database, market, indices, risk, trading, conditional, alerts, approvals, monitor,
+                    portfolio, reports, funds, charges, ai, m91, scenarios
 src/lib, src/config, src/types
 scripts/seed.ts     tests/     docs/     .github/workflows/ci.yml
 ```
@@ -175,7 +173,8 @@ Tests use the in-memory store and a mocked `fetch`; **no real M91, Gemini or Emb
 - No backups on Embarko `DATA_DIR`.
 - Monitoring and approval expiry run when the server handles requests (the UI polls every few seconds); there is no background worker. For unattended monitoring, call `GET /api/approvals` from a scheduler.
 - M91 callback signatures can't be verified yet (secret not exposed by M91), hence read-back verification; local dev has no public callback URL, so polling is used.
-- Real M91 and Gemini paths are implemented from their documentation but **have not been exercised against the live services** in this repository's test runs.
+- **Verified live** (by the author, once): M91 send-link connection, alert delivery, and the Approve half, Reject and price-alert "Buy 10" answers; Gemini answers through `gemini-flash-lite-latest`. **Not yet exercised live:** plain Approve, Dismiss, Resume trading / Keep paused, Sell position, a live Embarko deployment. CI and tests never call the real services.
+- Limit, stop-loss, trailing and bracket orders are evaluated against simulated prices when the app serves a request, so they will not fire while the app is not running.
 - Simulated prices are seeded and static apart from demo shocks.
 
 ## License
