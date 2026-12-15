@@ -10,8 +10,8 @@ import { useToast } from "@/components/ui/toast";
 import { useShell } from "@/components/layout/app-shell";
 import type { AiProposal, ApprovalRequest, TradeOrder } from "@/types";
 
-interface Msg { role: "user" | "assistant"; text: string; proposal?: AiProposal; mode?: string; notice?: string }
-interface AiReply { reply: string; proposal?: AiProposal; mode: string; notice?: string; disclaimer: string }
+interface Msg { role: "user" | "assistant"; text: string; proposal?: AiProposal; mode?: string; via?: string; notice?: string }
+interface AiReply { reply: string; proposal?: AiProposal; mode: string; via?: string; notice?: string; disclaimer: string }
 
 const SUGGESTED = ["Analyse RELIANCE stock.", "Which stocks are performing well?", "Analyse my portfolio.", "Is my portfolio too concentrated?", "Suggest a hypothetical trade.", "Explain the risks of TCS."];
 
@@ -38,7 +38,7 @@ export default function AiPage() {
     setBusy(true);
     try {
       const r = await api<AiReply>("/api/ai", { method: "POST", body: { message: t, history } });
-      setMsgs((m) => [...m, { role: "assistant", text: r.reply, proposal: r.proposal, mode: r.mode, notice: r.notice }]);
+      setMsgs((m) => [...m, { role: "assistant", text: r.reply, proposal: r.proposal, mode: r.mode, via: r.via, notice: r.notice }]);
     } catch (e) {
       setMsgs((m) => [...m, { role: "assistant", text: `Sorry, I could not answer: ${(e as Error).message}` }]);
     } finally {
@@ -67,7 +67,7 @@ export default function AiPage() {
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">AI Assistant</h1>
-        {mode && <Badge tone={mode === "gemini" ? "up" : "accent"}>{mode === "gemini" ? "Gemini" : "Demo assistant (deterministic)"}</Badge>}
+        {mode && <Badge tone={mode === "gemini" ? "up" : "accent"}>{mode === "gemini" ? "Gemini connected" : "Built-in assistant (deterministic)"}</Badge>}
       </div>
       <p className="rounded-lg border border-warn/30 bg-warn/10 p-2 text-xs text-warn">Educational use only. AI suggestions are simulated and are not financial advice. The assistant can never execute, approve or override anything: every trade goes through the risk engine and, when required, a human via M91.</p>
 
@@ -86,6 +86,7 @@ export default function AiPage() {
               <div className={cn("max-w-[85%] space-y-2 rounded-xl px-3 py-2 text-sm", m.role === "user" ? "bg-accent/15" : "bg-panel2")}>
                 <p className="whitespace-pre-wrap">{m.text}</p>
                 {m.notice && <p className="text-xs text-warn">{m.notice}</p>}
+                {m.role === "assistant" && m.via && <p className="text-[10px] text-muted">{m.via === "gemini" ? "Answered by Gemini (uses quota)" : m.via === "cache" ? "Cached Gemini answer (no quota used)" : "Answered from your app data (no quota used)"}</p>}
                 {m.proposal && (
                   <div className="rounded-lg border border-line bg-bg p-3">
                     <div className="mb-1 flex items-center justify-between"><b>Hypothetical trade proposal</b><StatusBadge s={m.proposal.riskLevel} /></div>

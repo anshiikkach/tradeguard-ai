@@ -27,6 +27,8 @@ export interface AiResult {
   reply: string;
   proposal?: AiProposal;
   mode: "gemini" | "demo";
+  /** Where the answer came from: built-in rules and cache use no Gemini quota. */
+  via?: "gemini" | "rules" | "cache";
   notice?: string;
   disclaimer: string;
 }
@@ -58,14 +60,20 @@ export function acceptProposal(raw: unknown): AiProposal | undefined {
   return proposal;
 }
 
-function context(): string {
+function context(message: string): string {
   const p = computePortfolio();
-  const q = getQuotes().map((x) => `${x.symbol} ${formatInr(x.price)} (${formatPct(x.changePct)} today)`).join("; ");
+  // Send only what the question needs: mentioned stock + held stocks + top movers (not the whole universe).
+  const wanted = new Set<string>(p.holdings.map((h) => h.symbol));
+  const mentioned = findSymbol(message);
+  if (mentioned) wanted.add(mentioned);
+  const mv = getMovers(2);
+  [...mv.gainers, ...mv.losers].forEach((m) => wanted.add(m.symbol));
+  const q = getQuotes().filter((x) => wanted.has(x.symbol)).map((x) => `${x.symbol} ${formatInr(x.price)} (${formatPct(x.changePct)})`).join("; ");
   const h = p.holdings.map((x) => `${x.symbol} qty ${x.quantity} avg ${formatInr(x.avgPrice)} now ${formatInr(x.price)} P&L ${formatInr(x.pnl)} alloc ${x.allocationPct.toFixed(1)}%`).join("; ") || "none";
   const s = repo.settings();
   return [
     "All prices are SIMULATED (not live exchange data). Currency INR.",
-    `Market: ${q}`,
+    `Market (subset): ${q}`,
     `Portfolio: total ${formatInr(p.totalValue)}, cash ${formatInr(p.cash)}, daily P&L ${formatInr(p.dailyPnl)}, trading paused: ${p.tradingPaused}`,
     `Holdings: ${h}`,
     `Risk limits: high-value ${formatInr(s.highValueThreshold)}, concentration ${s.concentrationPct}%`,
@@ -81,8 +89,8 @@ Respond with JSON: {"reply": string, "proposal"?: {...}}. Add no financial-advic
 async function askGemini(message: string, history: { role: "user" | "assistant"; text: string }[]): Promise<AiResult> {
   const env = appEnv();
   const contents = [
-    ...history.slice(-6).map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.text.slice(0, 2000) }] })),
-    { role: "user", parts: [{ text: `Context:\n${context()}\n\nQuestion: ${message}` }] },
+    ...history.slice(-2).map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.text.slice(0, 500) }] })),
+    { role: "user", parts: [{ text: `Context:\n${context(message)}\n\nQuestion: ${message}` }] },
   ];
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 25_000);
@@ -93,10 +101,16 @@ async function askGemini(message: string, history: { role: "user" | "assistant";
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM }] },
         contents,
-        generationConfig: { responseMimeType: "application/json", temperature: 0.4 },
+        generationConfig: { responseMimeType: "application/json", temperature: 0.4, maxOutputTokens: 600 },
       }),
       signal: ctl.signal,
     });
+    if (res.status === 429) {
+      // Quota / rate limit: stop calling Gemini for a while instead of burning requests that will fail.
+      const wait = Number(res.headers.get("retry-after"));
+      cooldownUntil = Date.now() + (Number.isFinite(wait) && wait > 0 ? Math.min(wait, 3600) * 1000 : COOLDOWN_MS);
+      throw new Error("Gemini quota reached");
+    }
     if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
     const j = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
     const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
@@ -122,7 +136,7 @@ function findSymbol(text: string): string | undefined {
   return STOCKS.find((s) => up.includes(s.symbol) || up.includes(s.name.toUpperCase().split(" ")[0]))?.symbol;
 }
 
-function demoAnswer(message: string): AiResult {
+function demoAnswer(message: string, strict = false): AiResult | null {
   const m = message.toLowerCase();
   const base = { mode: "demo" as const, disclaimer: DISCLAIMER };
   const sym = findSymbol(message);
@@ -164,16 +178,48 @@ function demoAnswer(message: string): AiResult {
     const c = getQuotes().find((x) => x.symbol === sym)!;
     return { ...base, reply: `${sym} (${q.name}): ${formatInr(q.price)}, ${formatPct(c.changePct)} vs previous close ${formatInr(q.prevClose)}. Day range ${formatInr(q.low)} - ${formatInr(q.high)}. ${held ? `You hold ${held.quantity} shares (avg ${formatInr(Math.round(held.totalCost / held.quantity))}).` : "You do not hold this stock."} All values are simulated.` };
   }
+  if (strict) return null;
   return { ...base, reply: "I can analyse a stock (e.g. \"Analyse RELIANCE\"), summarise your portfolio, check concentration, name top performers, or suggest a hypothetical trade. Try one of the suggested questions." };
 }
 
+// ---------------- Quota-aware routing ----------------
+const COOLDOWN_MS = 10 * 60_000;
+let cooldownUntil = 0;
+const CACHE_TTL_MS = 5 * 60_000;
+const cache = new Map<string, { at: number; fp: string; result: AiResult }>();
+/** Questions that need real reasoning go to Gemini; everything routine is answered from our own data for free. */
+const OPEN_ENDED = /\b(why|how|compare|versus|vs\.?|should i|what if|strategy|diversif|sector|difference)\b/i;
+
+function fingerprint(): string {
+  const p = computePortfolio();
+  return `${p.totalValue}|${p.cash}|${p.holdings.length}`;
+}
+
 export async function askAssistant(message: string, history: { role: "user" | "assistant"; text: string }[] = []): Promise<AiResult> {
-  if (!appEnv().geminiKey) return demoAnswer(message);
+  const routine = demoAnswer(message, true);
+  const wantsGemini = !!appEnv().geminiKey && (!routine || OPEN_ENDED.test(message)) && !/hypothetical|suggest|propose/i.test(message);
+  // Routine questions (stock facts, portfolio, concentration, movers, risks, a sample trade): no quota used.
+  if (routine && !wantsGemini) return { ...routine, via: "rules" };
+  if (!appEnv().geminiKey) return { ...(routine ?? demoAnswer(message)!), via: "rules" };
+
+  const key = message.trim().toLowerCase();
+  const fp = fingerprint();
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS && hit.fp === fp && !hit.result.proposal) return { ...hit.result, via: "cache" };
+
+  const fallback = (why: string): AiResult => ({ ...(routine ?? demoAnswer(message)!), via: "rules", notice: why });
+  if (Date.now() < cooldownUntil) {
+    return fallback(`Gemini quota is used up, so the built-in assistant answered (Gemini retried in ${Math.ceil((cooldownUntil - Date.now()) / 60000)} min).`);
+  }
   try {
-    return await askGemini(message, history);
+    const r = { ...(await askGemini(message, history)), via: "gemini" as const };
+    if (!r.proposal) {
+      if (cache.size > 100) cache.clear();
+      cache.set(key, { at: Date.now(), fp, result: r });
+    }
+    return r;
   } catch {
-    const d = demoAnswer(message);
-    return { ...d, notice: "Gemini was unavailable, so the deterministic demo assistant answered instead." };
+    return fallback(Date.now() < cooldownUntil ? "Gemini quota reached, so the built-in assistant answered. Routine questions never use quota." : "Gemini was unavailable, so the built-in assistant answered instead.");
   }
 }
 
