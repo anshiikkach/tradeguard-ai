@@ -16,7 +16,7 @@ import { appEnv } from "@/config/env";
 import { toPaise } from "@/lib/money";
 import { newId, nowIso } from "@/lib/util";
 import { SYMBOLS } from "@/config/stocks";
-import type { ActivityLog, ApprovalRequest, Holding, PriceAlert, RiskEvent, Settings, TradeOrder, Wallet, AiProposal } from "@/types";
+import type { ActivityLog, ApprovalRequest, Holding, PriceAlert, RiskEvent, Settings, TradeOrder, Wallet, AiProposal, ConditionalOrder, FundTx } from "@/types";
 
 export const INITIAL_BALANCE = toPaise(1_000_000);
 
@@ -169,6 +169,7 @@ export const defaultSettings = (): Settings => ({
   monitorEnabled: true,
   manualApproval: false,
   watchlist: SYMBOLS.slice(0, 4),
+  chargesEnabled: false,
 });
 
 /** Create the wallet and settings on first use. Idempotent. */
@@ -220,6 +221,11 @@ export const repo = {
   priceAlerts: () => db().list<PriceAlert>("priceAlerts").sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   priceAlert: (id: string) => db().get<PriceAlert>("priceAlerts", id),
   savePriceAlert: (a: PriceAlert) => db().put("priceAlerts", a.id, a),
+  conditionalOrders: () => db().list<ConditionalOrder>("condOrders").sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+  conditionalOrder: (id: string) => db().get<ConditionalOrder>("condOrders", id),
+  saveConditionalOrder: (o: ConditionalOrder) => db().put("condOrders", o.id, o),
+  fundTxs: () => db().list<FundTx>("fundTxs").sort((a, b) => b.at.localeCompare(a.at)),
+  saveFundTx: (f: FundTx) => db().put("fundTxs", f.id, f),
   proposal: (id: string) => db().get<AiProposal>("proposals", id),
   saveProposal: (p: AiProposal) => db().put("proposals", p.id, p),
   meta: <T>(key: string) => db().get<T>("meta", key),

@@ -26,6 +26,7 @@ export default function SettingsPage() {
   const [f, setF] = useState<Record<string, string>>({});
   const [monitor, setMonitor] = useState(true);
   const [manualApproval, setManualApproval] = useState(false);
+  const [charges, setCharges] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reset, setReset] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -40,6 +41,7 @@ export default function SettingsPage() {
     });
     setMonitor(s.monitorEnabled);
     setManualApproval(s.manualApproval);
+    setCharges(s.chargesEnabled);
   }, [data]);
 
   if (error && !data) return <ErrorState message={error.message} onRetry={() => void reload()} />;
@@ -52,7 +54,7 @@ export default function SettingsPage() {
       await api("/api/settings", { method: "PUT", body: {
         highValueThreshold: Math.round(Number(f.highValueThreshold) * 100), aiTradeThreshold: Math.round(Number(f.aiTradeThreshold) * 100),
         dailyLossPct: Number(f.dailyLossPct), priceDropPct: Number(f.priceDropPct), concentrationPct: Number(f.concentrationPct),
-        approvalTimeoutMin: Number(f.approvalTimeoutMin), priceMoveTolerancePct: Number(f.priceMoveTolerancePct), monitorEnabled: monitor, manualApproval: manualApproval } });
+        approvalTimeoutMin: Number(f.approvalTimeoutMin), priceMoveTolerancePct: Number(f.priceMoveTolerancePct), monitorEnabled: monitor, manualApproval: manualApproval, chargesEnabled: charges } });
       toast("Settings saved.", "ok");
       await reload();
     } catch (e) {
@@ -93,6 +95,7 @@ export default function SettingsPage() {
           </div>
           <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={monitor} onChange={(e) => setMonitor(e.target.checked)} /> Risk monitoring enabled (runs whenever the app handles requests)</label>
           <label className="mt-2 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={manualApproval} onChange={(e) => setManualApproval(e.target.checked)} /> <span>Require M91 approval for <b>manual</b> trades (high-value and concentration) <span className="block text-xs text-muted">Off (default): trades you place in the order panel execute instantly with no M91 alert, like a normal trading site. Funds, holdings, pause and stale-data checks always apply. AI trades, loss pauses and other risk events still use M91.</span></span></label>
+          <label className="mt-2 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={charges} onChange={(e) => setCharges(e.target.checked)} /> <span>Apply simulated trading charges <span className="block text-xs text-muted">Brokerage (0.03%, max ₹20), STT, GST, exchange, SEBI and stamp duty are deducted from each executed trade, like a real broker. Off by default; the order panel always shows the estimate. Approximate, educational rates.</span></span></label>
           <Button className="mt-4" variant="primary" busy={saving} onClick={save}>Save settings</Button>
         </Card>
 

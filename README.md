@@ -6,6 +6,15 @@ TradeGuard AI is an open-source **paper-trading** web app (virtual money, simula
 
 > ⚠️ Paper trading only. No real money, brokerage, or payments. Prices are **simulated**, not live exchange data. AI output is educational, not financial advice.
 
+## Trading-site features
+
+- **Order types:** Market, **Limit** (buy lower / sell higher) and **Stop-loss** (sell on a fall). Limit and stop-loss orders rest in *Portfolio → Open orders* and execute at market through the normal engine when the trigger is hit (checked whenever the app serves requests; no background worker). Nothing is reserved while they wait; funds and holdings are checked at trigger time.
+- **Price alerts** (M91): bell button on each stock page, plus the Portfolio page.
+- **Charges:** brokerage, STT, GST, exchange, SEBI and stamp duty are estimated in the order panel and can be applied to trades (Settings, off by default). Approximate, educational rates.
+- **Virtual funds:** add or withdraw paper money (Portfolio). No payments of any kind.
+- **Tradebook & funds ledger:** CSV export from Trade History / Portfolio.
+- **Market overview:** simulated TG-10 index, top gainers/losers, 6-month high/low per stock.
+
 ## The problem
 
 Automated and AI-assisted trading is fast, but a risky order (large size, heavy concentration, a sharp loss) should not execute just because software decided so. Notifications by email or chat are quiet and easy to miss. The decision needs an *interruption that a person must answer*, with a record of who decided.

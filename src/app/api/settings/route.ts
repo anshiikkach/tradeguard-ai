@@ -21,6 +21,7 @@ const Body = z
     priceMoveTolerancePct: z.number().min(0.1).max(20),
     monitorEnabled: z.boolean(),
     manualApproval: z.boolean(),
+    chargesEnabled: z.boolean(),
     watchlist: z.array(z.enum(SYMBOLS as [string, ...string[]])).max(10),
   })
   .partial()

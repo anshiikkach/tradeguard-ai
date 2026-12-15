@@ -19,7 +19,7 @@ export default function HistoryPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Trade History</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">Trade History</h1><a href="/api/export?type=trades" download className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-panel2">Download tradebook (CSV)</a></div>
       <Card>
         <div className="mb-3 flex flex-wrap gap-2">
           <input value={sym} onChange={(e) => setSym(e.target.value)} placeholder="Filter by stock" className={`${inputCls} max-w-44`} aria-label="Filter by stock" />
@@ -50,6 +50,7 @@ export default function HistoryPage() {
                         <ol className="space-y-1 border-l border-line pl-4 text-sm">
                           {o.timeline.map((t, i) => <li key={i}><span className="text-xs text-muted">{fmtTime(t.at)}</span> <StatusBadge s={t.status} /> <span className="text-muted">{t.note}</span></li>)}
                         </ol>
+                        {o.charges ? <p className="mt-2 pl-4 text-xs text-muted">Charges: {formatInr(o.charges)}{o.realizedPnl !== undefined ? ` · Realized P&L (after charges): ${formatInr(o.realizedPnl, { sign: true })}` : ""}</p> : null}
                         <p className="mt-2 pl-4 text-xs text-muted">Risk: {o.riskReasons.join(" ")}</p>
                         {o.failureReason && <p className="mt-1 pl-4 text-xs text-down">{o.failureReason}</p>}
                       </td></tr>

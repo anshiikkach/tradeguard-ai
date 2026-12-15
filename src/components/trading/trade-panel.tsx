@@ -3,12 +3,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { api, uid, useApi } from "@/lib/client";
-import { formatInr } from "@/lib/money";
+import { formatInr, toPaise } from "@/lib/money";
 import { Button, Card, CardTitle, Dialog, inputCls } from "@/components/ui";
-import { AlertForm } from "@/components/trading/alert-form";
 import { useToast } from "@/components/ui/toast";
 import { useShell } from "@/components/layout/app-shell";
-import type { Quote, Settings, TradeOrder, ApprovalRequest } from "@/types";
+import type { Quote, Settings, TradeOrder, ApprovalRequest, ConditionalOrder } from "@/types";
+
+type OrderKind = "MARKET" | "LIMIT" | "STOP_LOSS";
 
 export function TradePanel({ quote, initialType = "BUY", heldQty, onDone }: { quote: Quote; initialType?: "BUY" | "SELL"; heldQty: number; onDone?: () => void }) {
   const toast = useToast();
@@ -16,23 +17,40 @@ export function TradePanel({ quote, initialType = "BUY", heldQty, onDone }: { qu
   const settings = useApi<{ settings: Settings }>("/api/settings").data?.settings;
   const [type, setType] = useState<"BUY" | "SELL">(initialType);
   const [qty, setQty] = useState("1");
+  const [kind, setKind] = useState<OrderKind>("MARKET");
+  const [trigger, setTrigger] = useState("");
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState(uid());
 
   const q = Number(qty);
   const valid = Number.isInteger(q) && q > 0;
-  const value = valid ? quote.price * q : 0;
+  const trig = Number(trigger);
+  const trigPaise = Number.isFinite(trig) && trig > 0 ? toPaise(trig) : 0;
+  const resting = kind !== "MARKET";
+  const unit = resting && trigPaise ? trigPaise : quote.price;
+  const value = valid ? unit * q : 0;
+  const charges = useApi<{ total: number; applied: boolean; brokerage: number; stt: number; gst: number }>(`/api/charges?type=${type}&value=${value}`).data;
+  const triggerProblem = !resting ? "" : !trigPaise ? "Enter a trigger price." : kind === "STOP_LOSS" || type === "BUY" ? (trigPaise >= quote.price ? `Trigger must be below the current price ${formatInr(quote.price)}.` : "") : trigPaise <= quote.price ? `A sell limit must be above the current price ${formatInr(quote.price)}.` : "";
   const cash = shell?.portfolio.cash ?? 0;
-  const needsApproval = !!settings && settings.manualApproval && valid && value > settings.highValueThreshold;
+  const needsApproval = !resting && !!settings && settings.manualApproval && valid && value > settings.highValueThreshold;
   const heldValue = (shell?.portfolio.holdings.find((h) => h.symbol === quote.symbol)?.value ?? 0);
   const concPct = shell && valid && type === "BUY" && shell.portfolio.totalValue ? ((heldValue + value) / shell.portfolio.totalValue) * 100 : 0;
   const concWarn = !!settings && concPct > settings.concentrationPct;
-  const problem = !valid ? "Enter a whole number of shares." : type === "BUY" && value > cash ? "Not enough virtual balance." : type === "SELL" && q > heldQty ? `You only hold ${heldQty} shares.` : quote.stale ? "Market data is stale; trading is blocked." : shell?.portfolio.tradingPaused ? "Trading is paused pending human review." : "";
+  const problem = !valid ? "Enter a whole number of shares." : triggerProblem ? triggerProblem : type === "BUY" && value > cash ? "Not enough virtual balance." : type === "SELL" && q > heldQty ? `You only hold ${heldQty} shares.` : quote.stale ? "Market data is stale; trading is blocked." : shell?.portfolio.tradingPaused ? "Trading is paused pending human review." : "";
 
   async function submit() {
     setBusy(true);
     try {
+      if (resting) {
+        const o = await api<{ order: ConditionalOrder }>("/api/orders/open", { method: "POST", body: { symbol: quote.symbol, side: type, orderType: kind, triggerPrice: trigPaise, quantity: q } });
+        toast(`${kind === "STOP_LOSS" ? "Stop-loss" : "Limit"} order placed: ${type} ${q} ${quote.symbol} at ${formatInr(o.order.triggerPrice)}. See Portfolio → Open orders.`, "ok");
+        setKey(uid());
+        setOpen(false);
+        await reload();
+        onDone?.();
+        return;
+      }
       const r = await api<{ order: TradeOrder; approval?: ApprovalRequest; duplicate: boolean }>("/api/trades", { method: "POST", body: { symbol: quote.symbol, type, quantity: q, idempotencyKey: key } });
       if (r.order.status === "EXECUTED") toast(`${type} ${q} ${quote.symbol} executed at ${formatInr(r.order.executionPrice ?? 0)}.`, "ok");
       else if (r.order.status === "PENDING_APPROVAL") toast(r.approval?.deliveryStatus === "FAILED" ? "Held for approval, but the M91 request failed. Open Risk & Approvals to retry." : "Held for human approval via M91. No money moved yet.", "info");
@@ -56,11 +74,24 @@ export function TradePanel({ quote, initialType = "BUY", heldQty, onDone }: { qu
         <Button variant={type === "BUY" ? "up" : "ghost"} onClick={() => setType("BUY")}>Buy</Button>
         <Button variant={type === "SELL" ? "down" : "ghost"} onClick={() => setType("SELL")}>Sell</Button>
       </div>
+      <div className="mb-3 flex gap-1" role="tablist" aria-label="Order type">
+        {(["MARKET", "LIMIT", "STOP_LOSS"] as OrderKind[]).filter((k) => k !== "STOP_LOSS" || type === "SELL").map((k) => (
+          <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={`flex-1 rounded-md border px-2 py-1 text-xs ${kind === k ? "border-accent bg-accent/15 text-fg" : "border-line text-muted"}`}>{k === "MARKET" ? "Market" : k === "LIMIT" ? "Limit" : "Stop-loss"}</button>
+        ))}
+      </div>
       <label className="text-xs text-muted" htmlFor="qty">Quantity (whole shares)</label>
       <input id="qty" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/[^0-9]/g, ""))} className={inputCls} />
+      {resting && (
+        <div className="mt-3">
+          <label className="text-xs text-muted" htmlFor="trig">{kind === "STOP_LOSS" ? "Stop-loss trigger price (INR)" : type === "BUY" ? "Buy when price falls to (INR)" : "Sell when price rises to (INR)"}</label>
+          <input id="trig" inputMode="decimal" value={trigger} onChange={(e) => setTrigger(e.target.value.replace(/[^0-9.]/g, ""))} placeholder={String((quote.price / 100).toFixed(2))} className={inputCls} />
+          <p className="mt-1 text-[11px] text-muted">{kind === "STOP_LOSS" ? "Sells at market when the price falls to this level, to limit your loss." : "Waits until the price is reached, then executes at the market price. No money moves until then."}</p>
+        </div>
+      )}
       <dl className="mt-3 space-y-1.5 text-sm">
         <Row k="Price (simulated)" v={formatInr(quote.price)} />
         <Row k="Estimated value" v={formatInr(value)} />
+        {valid && charges && <Row k={charges.applied ? "Charges (applied)" : "Est. charges (not applied)"} v={formatInr(charges.total)} />}
         <Row k="Available balance" v={formatInr(cash)} />
         <Row k="Current holding" v={`${heldQty} shares`} />
       </dl>
@@ -71,22 +102,16 @@ export function TradePanel({ quote, initialType = "BUY", heldQty, onDone }: { qu
       )}
       {problem && valid === false ? null : problem && <p className="mt-3 text-xs text-down">{problem}</p>}
       <Button className="mt-4 w-full" variant={type === "BUY" ? "up" : "down"} disabled={!!problem} onClick={() => { setKey(uid()); setOpen(true); }}>
-        {type === "BUY" ? "Review buy" : "Review sell"}
+        {resting ? (kind === "STOP_LOSS" ? "Place stop-loss" : "Place limit order") : type === "BUY" ? "Review buy" : "Review sell"}
       </Button>
-      <p className="mt-2 text-[11px] text-muted">Manual trades execute immediately, whatever the size. Risk limits are in <Link href="/settings" className="underline">Settings</Link>. Prices are simulated.</p>
+      <p className="mt-2 text-[11px] text-muted">Market orders execute immediately, whatever the size. Risk limits are in <Link href="/settings" className="underline">Settings</Link>. Prices are simulated.</p>
 
-      <details className="mt-4 rounded-lg border border-line bg-panel2 p-3">
-        <summary className="cursor-pointer text-sm font-medium">Set a target price alert</summary>
-        <div className="mt-3">
-          <AlertForm symbol={quote.symbol} currentPrice={quote.price} defaultSide={type} defaultQty={valid ? String(q) : ""} />
-        </div>
-      </details>
 
       <Dialog open={open} onClose={() => !busy && setOpen(false)} title={`Confirm ${type} ${quote.symbol}`}
-        footer={<><Button onClick={() => setOpen(false)} disabled={busy}>Cancel</Button><Button variant="primary" busy={busy} onClick={submit}>Confirm {type.toLowerCase()}</Button></>}>
-        <p>{type} <b className="text-fg">{q}</b> × {quote.symbol} at {formatInr(quote.price)} ≈ <b className="text-fg">{formatInr(value)}</b> of virtual money.</p>
+        footer={<><Button onClick={() => setOpen(false)} disabled={busy}>Cancel</Button><Button variant="primary" busy={busy} onClick={submit}>{resting ? "Place order" : `Confirm ${type.toLowerCase()}`}</Button></>}>
+        <p>{resting ? `${kind === "STOP_LOSS" ? "Stop-loss" : "Limit"} order: ` : ""}{type} <b className="text-fg">{q}</b> × {quote.symbol} at {resting ? `trigger ${formatInr(trigPaise)}` : formatInr(quote.price)} ≈ <b className="text-fg">{formatInr(value)}</b> of virtual money.</p>
         {needsApproval && <p className="mt-2 text-warn">A human must approve this in M91 before it executes. Nothing is deducted until then.</p>}
-        {concWarn && !settings?.manualApproval && <p className="mt-2 text-warn">Heads-up: this would put about {concPct.toFixed(0)}% of your portfolio in {quote.symbol} (limit {settings!.concentrationPct}%). It will still execute.</p>}
+        {concWarn && !resting && !settings?.manualApproval && <p className="mt-2 text-warn">Heads-up: this would put about {concPct.toFixed(0)}% of your portfolio in {quote.symbol} (limit {settings!.concentrationPct}%). It will still execute.</p>}
       </Dialog>
     </Card>
   );

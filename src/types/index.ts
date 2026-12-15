@@ -58,6 +58,8 @@ export interface TradeOrder {
   approvalId?: string;
   proposalId?: string;
   realizedPnl?: Paise;
+  /** Brokerage + taxes + exchange fees (paise) when charges are enabled in Settings. */
+  charges?: Paise;
   failureReason?: string;
   idempotencyKey?: string;
   createdAt: string;
@@ -123,6 +125,8 @@ export interface Settings {
   /** When false (default) manual order-panel trades execute immediately like a normal trading site (no M91 approval for high value or concentration). */
   manualApproval: boolean;
   watchlist: string[];
+  /** Simulate brokerage, STT, GST, exchange and stamp charges on executed trades (default off). */
+  chargesEnabled: boolean;
 }
 
 export interface ActivityLog {
@@ -183,4 +187,32 @@ export interface AiProposal {
   riskLevel: RiskLevel;
   explanation: string;
   createdAt: string;
+}
+
+/** A resting order that executes at market when its trigger price is reached (Limit or Stop-loss). */
+export interface ConditionalOrder {
+  id: string;
+  symbol: string;
+  side: TradeType;
+  orderType: "LIMIT" | "STOP_LOSS";
+  /** BELOW: fires when price falls to or under the trigger. ABOVE: when it rises to or over it. */
+  direction: "BELOW" | "ABOVE";
+  triggerPrice: Paise;
+  quantity: number;
+  status: "OPEN" | "TRIGGERED" | "CANCELLED" | "FAILED";
+  priceAtCreation: Paise;
+  createdAt: string;
+  firedAt?: string;
+  firedPrice?: Paise;
+  resultOrderId?: string;
+  resultStatus?: OrderStatus;
+  failureReason?: string;
+}
+
+export interface FundTx {
+  id: string;
+  type: "DEPOSIT" | "WITHDRAW";
+  amount: Paise;
+  balanceAfter: Paise;
+  at: string;
 }

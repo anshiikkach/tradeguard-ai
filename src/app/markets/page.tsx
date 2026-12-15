@@ -2,10 +2,11 @@
 import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowUpDown, Search, Star } from "lucide-react";
+import { ArrowLeft, ArrowUpDown, Bell, Search, Star } from "lucide-react";
 import { api, useApi } from "@/lib/client";
 import { formatInr } from "@/lib/money";
-import { Badge, Button, Card, CardTitle, Empty, ErrorState, Skeleton, Stat, inputCls, cn } from "@/components/ui";
+import { Badge, Button, Card, CardTitle, Dialog, Empty, ErrorState, Skeleton, Stat, inputCls, cn } from "@/components/ui";
+import { AlertForm } from "@/components/trading/alert-form";
 import { CandleChart } from "@/components/charts/charts";
 import { Change } from "@/components/trading/bits";
 import { TradePanel } from "@/components/trading/trade-panel";
@@ -18,7 +19,7 @@ type Sort = "symbol" | "price" | "changePct";
 function List() {
   const router = useRouter();
   const toast = useToast();
-  const { data, error, loading, reload } = useApi<{ quotes: Quote[]; watchlist: string[]; status: { failing: boolean } }>("/api/market");
+  const { data, error, loading, reload } = useApi<{ quotes: (Quote & { high6m: number; low6m: number })[]; watchlist: string[]; status: { failing: boolean }; index: { name: string; changePct: number; advancers: number; decliners: number }; gainers: Quote[]; losers: Quote[] }>("/api/market");
   const [search, setSearch] = useState("");
   const [onlyWatch, setOnlyWatch] = useState(false);
   const [sort, setSort] = useState<{ key: Sort; dir: 1 | -1 }>({ key: "symbol", dir: 1 });
@@ -54,6 +55,13 @@ function List() {
         <h1 className="text-2xl font-bold">Markets</h1>
         <Badge tone="accent">Simulated prices — not live exchange data</Badge>
       </div>
+      {data && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Stat label={data.index.name} value={`${data.index.changePct > 0 ? "+" : ""}${data.index.changePct.toFixed(2)}%`} tone={data.index.changePct > 0 ? "up" : data.index.changePct < 0 ? "down" : undefined} sub={`${data.index.advancers} up · ${data.index.decliners} down`} />
+          <Card><p className="text-xs text-muted uppercase">Top gainers</p><div className="mt-1 space-y-0.5 text-sm">{data.gainers.map((g) => <Link key={g.symbol} href={`/markets?symbol=${g.symbol}`} className="flex justify-between hover:underline"><b>{g.symbol}</b><span className="text-up tabular-nums">{g.changePct > 0 ? "+" : ""}{g.changePct.toFixed(2)}%</span></Link>)}</div></Card>
+          <Card><p className="text-xs text-muted uppercase">Top losers</p><div className="mt-1 space-y-0.5 text-sm">{data.losers.map((g) => <Link key={g.symbol} href={`/markets?symbol=${g.symbol}`} className="flex justify-between hover:underline"><b>{g.symbol}</b><span className="text-down tabular-nums">{g.changePct.toFixed(2)}%</span></Link>)}</div></Card>
+        </div>
+      )}
       <Card>
         <div className="mb-3 flex flex-wrap gap-2">
           <div className="relative min-w-52 flex-1">
@@ -93,7 +101,8 @@ function List() {
 
 function Detail({ symbol, type }: { symbol: string; type: "BUY" | "SELL" }) {
   const [days, setDays] = useState(90);
-  const { data, error, reload } = useApi<{ quote: Quote; candles: Candle[] }>(`/api/market/${symbol}?days=${days}`);
+  const { data, error, reload } = useApi<{ quote: Quote; candles: Candle[]; high6m: number; low6m: number }>(`/api/market/${symbol}?days=${days}`);
+  const [alertOpen, setAlertOpen] = useState(false);
   const { data: shell, reload: reloadShell } = useShell();
   const holding = shell?.portfolio.holdings.find((h) => h.symbol === symbol);
   if (error) return <div className="space-y-3"><Link href="/markets" className="inline-flex items-center gap-1 text-sm text-accent"><ArrowLeft className="h-4 w-4" /> Markets</Link><ErrorState message={error.message} onRetry={() => void reload()} /></div>;
@@ -102,9 +111,12 @@ function Detail({ symbol, type }: { symbol: string; type: "BUY" | "SELL" }) {
   const limit = 30;
   return (
     <div className="space-y-4">
+      <Dialog open={alertOpen} onClose={() => setAlertOpen(false)} title={`Price alert for ${q.symbol}`}>
+        <AlertForm symbol={q.symbol} currentPrice={q.price} defaultSide="BUY" onCreated={() => setAlertOpen(false)} />
+      </Dialog>
       <Link href="/markets" className="inline-flex items-center gap-1 text-sm text-accent"><ArrowLeft className="h-4 w-4" /> Markets</Link>
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <div><h1 className="text-2xl font-bold">{q.symbol} <span className="text-base font-normal text-muted">{q.name}</span></h1><Badge tone="accent">Simulated price</Badge> {q.stale && <Badge tone="down">Data stale</Badge>}</div>
+        <div><h1 className="text-2xl font-bold">{q.symbol} <span className="text-base font-normal text-muted">{q.name}</span></h1><Badge tone="accent">Simulated price</Badge> {q.stale && <Badge tone="down">Data stale</Badge>} <Button size="sm" className="ml-1" onClick={() => setAlertOpen(true)}><Bell className="h-3.5 w-3.5" /> Set alert</Button></div>
         <div className="text-right"><p className="text-3xl font-semibold tabular-nums">{formatInr(q.price)}</p><Change change={q.change} pct={q.changePct} /></div>
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
@@ -119,6 +131,8 @@ function Detail({ symbol, type }: { symbol: string; type: "BUY" | "SELL" }) {
             <Stat label="Low" value={formatInr(q.low)} />
             <Stat label="Close (current)" value={formatInr(q.price)} />
             <Stat label="Prev close" value={formatInr(q.prevClose)} />
+            <Stat label="6M high" value={formatInr(data.high6m)} />
+            <Stat label="6M low" value={formatInr(data.low6m)} />
           </div>
         </div>
         <div className="space-y-4">

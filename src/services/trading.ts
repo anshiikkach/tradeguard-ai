@@ -10,6 +10,7 @@ import { getM91 } from "@/services/m91";
 import { getQuote, isMarketFailing, requireFreshQuote } from "@/services/market";
 import { computePortfolio, recordSnapshot } from "@/services/portfolio";
 import { evaluateTrade } from "@/services/risk";
+import { estimateCharges } from "@/services/charges";
 import type { ApprovalRequest, OrderSource, OrderStatus, RiskLevel, RuleCode, TradeOrder, TradeType } from "@/types";
 
 const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
@@ -92,28 +93,30 @@ function applyExecution(order: TradeOrder, price: number, granted: RuleCode[]): 
     return order;
   }
   const value = price * order.quantity;
+  const charges = repo.settings().chargesEnabled ? estimateCharges(order.type, value).total : 0;
   const wallet = repo.wallet();
   const held = repo.holding(order.symbol);
   if (order.type === "BUY") {
-    if (value > wallet.availableBalance) throw new AppError("INSUFFICIENT_FUNDS", "Insufficient virtual balance.", 422);
-    wallet.availableBalance -= value;
+    if (value + charges > wallet.availableBalance) throw new AppError("INSUFFICIENT_FUNDS", "Insufficient virtual balance (including charges).", 422);
+    wallet.availableBalance -= value + charges;
     repo.saveHolding({
       id: order.symbol,
       symbol: order.symbol,
       quantity: (held?.quantity ?? 0) + order.quantity,
-      totalCost: (held?.totalCost ?? 0) + value,
+      totalCost: (held?.totalCost ?? 0) + value + charges,
       updatedAt: nowIso(),
     });
   } else {
     if (!held || order.quantity > held.quantity) throw new AppError("INSUFFICIENT_HOLDINGS", "Insufficient holdings.", 422);
     const costRemoved = order.quantity === held.quantity ? held.totalCost : Math.round((held.totalCost * order.quantity) / held.quantity);
-    order.realizedPnl = value - costRemoved;
-    wallet.availableBalance += value;
+    order.realizedPnl = value - charges - costRemoved;
+    wallet.availableBalance += value - charges;
     repo.saveHolding({ ...held, quantity: held.quantity - order.quantity, totalCost: held.totalCost - costRemoved, updatedAt: nowIso() });
   }
   if (wallet.availableBalance < 0) throw new AppError("NEGATIVE_BALANCE", "Balance would become negative.", 500);
   repo.saveWallet(wallet);
   order.executionPrice = price;
+  order.charges = charges || undefined;
   order.totalValue = value;
   order.executedAt = nowIso();
   transition(order, "EXECUTED", `Executed ${order.type} ${order.quantity} ${order.symbol} @ ${formatInr(price)}`);
