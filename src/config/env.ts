@@ -9,7 +9,7 @@ export function appEnv() {
     dataDir: e.DATA_DIR?.trim() || "",
     databaseMode: (e.DATABASE_MODE ?? "auto") as "auto" | "sqlite" | "memory",
     geminiKey: e.GEMINI_API_KEY?.trim() || "",
-    geminiModel: e.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+    geminiModel: e.GEMINI_MODEL?.trim() || "gemini-flash-lite-latest",
     m91Mode,
     m91SendLink: e.M91_SEND_LINK?.trim() || "",
     m91CallbackSecret: e.M91_CALLBACK_SECRET?.trim() || "",
