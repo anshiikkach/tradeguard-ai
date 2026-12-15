@@ -25,7 +25,9 @@ export default function AiPage() {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState<Record<string, string>>({});
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ behavior: "smooth" }), [msgs, busy]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ behavior: "smooth" });
+  }, [msgs, busy]);
 
   async function ask(text: string) {
     const t = text.trim();

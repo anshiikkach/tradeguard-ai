@@ -43,3 +43,5 @@ next-env.d.ts
 # app data (SQLite)
 /data/
 !.env.example
+.next-e2e/
+/data-e2e/

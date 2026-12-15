@@ -128,7 +128,7 @@ function Detail({ symbol, type }: { symbol: string; type: "BUY" | "SELL" }) {
             <ul className="space-y-1.5 text-sm text-muted">
               <li>Your position: <b className="text-fg">{holding ? `${holding.quantity} shares · ${holding.allocationPct.toFixed(1)}% of portfolio` : "none"}</b></li>
               <li>Concentration limit: <b className="text-fg">{limit}%</b> of portfolio value per stock (default).</li>
-              <li>Buys above the high-value limit, or beyond the concentration limit, need human approval via M91.</li>
+              <li>Manual trades execute instantly. Big or concentrated buys show a heads-up, not a block.</li>
               <li>Today&apos;s move: <b className="text-fg">{q.changePct.toFixed(2)}%</b>. A held stock down 5%+ raises a risk event.</li>
             </ul>
           </Card>
