@@ -89,14 +89,14 @@ More detail: [docs/architecture.md](docs/architecture.md).
 Requires **Node.js ≥ 22.13** (uses the built-in `node:sqlite`).
 
 ```bash
-git clone <repository-url>
-cd tradeguard-ai   # use the folder name git created
+git clone https://github.com/anshiikkach/tradeguard-ai.git
+cd tradeguard-ai
 npm install
 cp .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000. With the defaults, M91 runs in **mock mode**, the AI uses the **demo assistant**, and data persists to `./data/tradeguard.db`.
+Then open http://localhost:3000 in your browser. This address only exists on **your own computer while `npm run dev` is running**; nobody else can open it. To let others try the app, deploy it (see *Deploying* in [docs/embarko-setup.md](docs/embarko-setup.md)). With the defaults, M91 runs in **mock mode**, the AI uses the **demo assistant**, and data persists to `./data/tradeguard.db`.
 
 | Works with no credentials | Needs configuration |
 |---|---|
