@@ -6,6 +6,10 @@ TradeGuard AI is an open-source **paper-trading** web app (virtual money, simula
 
 > ⚠️ Paper trading only. No real money, brokerage, or payments. Prices are **simulated**, not live exchange data. AI output is educational, not financial advice.
 
+## Live deployment
+
+The author runs a private instance on Embarko: https://tradeguard-ai.embarko.app. It is a **single-user app protected by an owner password** (`OWNER_ACCESS_TOKEN`), so visitors only see a login screen; it is not an open public demo. Run it locally (see Quick start) to try it yourself.
+
 ## The problem
 
 Automated and AI-assisted trading is fast, but a risky order (large size, heavy concentration, a sharp loss) should not execute just because software decided so. Notifications by email or chat are quiet and easy to miss. The decision needs an *interruption that a person must answer*, with a record of who decided.
@@ -96,7 +100,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Then open http://localhost:3000 in your browser. This address only exists on **your own computer while `npm run dev` is running**; nobody else can open it. To let others try the app, deploy it (see *Deploying* in [docs/embarko-setup.md](docs/embarko-setup.md)). With the defaults, M91 runs in **mock mode**, the AI uses the **demo assistant**, and data persists to `./data/tradeguard.db`.
+Then open http://localhost:3000 in your browser. This address only exists on **your own computer while `npm run dev` is running**; nobody else can open it. To let others use it, deploy your own copy (see *Deploying to Embarko* in [docs/embarko-setup.md](docs/embarko-setup.md)). With the defaults, M91 runs in **mock mode**, the AI uses the **demo assistant**, and data persists to `./data/tradeguard.db`.
 
 | Works with no credentials | Needs configuration |
 |---|---|
@@ -173,7 +177,7 @@ Tests use the in-memory store and a mocked `fetch`; **no real M91, Gemini or Emb
 - No backups on Embarko `DATA_DIR`.
 - Monitoring and approval expiry run when the server handles requests (the UI polls every few seconds); there is no background worker. For unattended monitoring, call `GET /api/approvals` from a scheduler.
 - M91 callback signatures can't be verified yet (secret not exposed by M91), hence read-back verification; local dev has no public callback URL, so polling is used.
-- **Verified live** (by the author, once): M91 send-link connection, alert delivery, and the Approve half, Reject and price-alert "Buy 10" answers; Gemini answers through `gemini-flash-lite-latest`. **Not yet exercised live:** plain Approve, Dismiss, Resume trading / Keep paused, Sell position, a live Embarko deployment. CI and tests never call the real services.
+- **Verified live** (by the author, once): M91 send-link connection, alert delivery, and the Approve half, Reject and price-alert "Buy 10" answers; Gemini answers through `gemini-flash-lite-latest`. **Not yet exercised live:** plain Approve, Dismiss, Resume trading / Keep paused, Sell position, CI and tests never call the real services. The app has been deployed to Embarko once (SQLite persistence and owner login checked on the live site).
 - Limit, stop-loss, trailing and bracket orders are evaluated against simulated prices when the app serves a request, so they will not fire while the app is not running.
 - Simulated prices are seeded and static apart from demo shocks.
 
