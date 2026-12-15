@@ -10,10 +10,16 @@ const target = (sym: string, f: number) => Math.round(getQuote(sym).price * f);
 
 describe("manual order-panel trades", () => {
   it("execute immediately above the high-value threshold by default", async () => {
-    repo.saveSettings({ ...repo.settings(), manualHighValueApproval: false });
+    repo.saveSettings({ ...repo.settings(), manualApproval: false });
     const r = await placeOrder({ symbol: "TCS", type: "BUY", quantity: qtyFor("TCS", 80_000) });
     expect(r.order.status).toBe("EXECUTED");
     expect(r.approval).toBeUndefined();
+  });
+  it("execute immediately even when concentrated (warning only)", async () => {
+    repo.saveSettings({ ...repo.settings(), manualApproval: false });
+    const r = await placeOrder({ symbol: "TCS", type: "BUY", quantity: qtyFor("TCS", 400_000) });
+    expect(r.order.status).toBe("EXECUTED");
+    expect(r.order.riskReasons.join(" ")).toContain("warning only");
   });
   it("still need approval when the owner turns the setting on", async () => {
     const r = await placeOrder({ symbol: "TCS", type: "BUY", quantity: qtyFor("TCS", 80_000) });

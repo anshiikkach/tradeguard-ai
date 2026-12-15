@@ -54,7 +54,7 @@ export function evaluateTrade(i: TradeRiskInput): TradeRiskResult {
   let triggered = 0;
   // Rule 1: high-value trade. A manual order-panel trade executes immediately unless the owner turned approval on.
   if (value > i.settings.highValueThreshold) {
-    const exempt = i.source === "MANUAL" && !i.settings.manualHighValueApproval;
+    const exempt = i.source === "MANUAL" && !i.settings.manualApproval;
     reasons.push(
       `Trade value ${formatInr(value)} exceeds the high-value threshold of ${formatInr(i.settings.highValueThreshold)}${exempt ? " (manual order: executes immediately, no approval needed)" : ""}.`,
     );
@@ -84,9 +84,12 @@ export function evaluateTrade(i: TradeRiskInput): TradeRiskResult {
   if (i.type === "BUY" && i.portfolioValue > 0) {
     const pct = ((i.heldValue + value) / i.portfolioValue) * 100;
     if (pct > i.settings.concentrationPct) {
-      triggered++;
-      reasons.push(`Purchase would put ${pct.toFixed(1)}% of the portfolio in ${i.symbol} (limit ${i.settings.concentrationPct}%).`);
-      if (!granted.has("CONCENTRATION")) approvalCodes.push("CONCENTRATION");
+      const exempt = i.source === "MANUAL" && !i.settings.manualApproval;
+      reasons.push(`Purchase would put ${pct.toFixed(1)}% of the portfolio in ${i.symbol} (limit ${i.settings.concentrationPct}%)${exempt ? " (manual order: executes immediately, warning only)" : ""}.`);
+      if (!exempt) {
+        triggered++;
+        if (!granted.has("CONCENTRATION")) approvalCodes.push("CONCENTRATION");
+      }
       level = maxLevel(level, "HIGH");
     }
   }

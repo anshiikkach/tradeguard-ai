@@ -120,8 +120,8 @@ export interface Settings {
   approvalTimeoutMin: number;
   priceMoveTolerancePct: number;
   monitorEnabled: boolean;
-  /** When false (default) manual order-panel trades execute immediately even above the high-value threshold. */
-  manualHighValueApproval: boolean;
+  /** When false (default) manual order-panel trades execute immediately like a normal trading site (no M91 approval for high value or concentration). */
+  manualApproval: boolean;
   watchlist: string[];
 }
 

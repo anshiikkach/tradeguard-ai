@@ -167,7 +167,7 @@ export const defaultSettings = (): Settings => ({
   approvalTimeoutMin: 30,
   priceMoveTolerancePct: 2,
   monitorEnabled: true,
-  manualHighValueApproval: false,
+  manualApproval: false,
   watchlist: SYMBOLS.slice(0, 4),
 });
 

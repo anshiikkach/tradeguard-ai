@@ -15,7 +15,7 @@ const base = (o: Partial<TradeRiskInput> = {}): TradeRiskInput => ({
   heldValue: 0,
   portfolioValue: toPaise(1_000_000),
   stale: false,
-  settings: { ...defaultSettings(), manualHighValueApproval: true },
+  settings: { ...defaultSettings(), manualApproval: true },
   ...o,
 });
 
@@ -40,7 +40,7 @@ describe("risk engine", () => {
     expect(evaluateTrade(base({ quantity: 50 })).approvalCodes).not.toContain("HIGH_VALUE");
   });
   it("detects portfolio concentration above 30%", () => {
-    const s = { ...defaultSettings(), highValueThreshold: toPaise(10_000_000) };
+    const s = { ...defaultSettings(), manualApproval: true, highValueThreshold: toPaise(10_000_000) };
     const r = evaluateTrade(base({ quantity: 350, settings: s }));
     expect(r.approvalCodes).toEqual(["CONCENTRATION"]);
   });

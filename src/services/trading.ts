@@ -69,7 +69,7 @@ function riskContext(symbol: string, type: TradeType, qty: number, price: number
     heldValue: (held?.quantity ?? 0) * q.price,
     portfolioValue: p.totalValue,
     stale: q.stale,
-    settings: forceApproval ? { ...repo.settings(), manualHighValueApproval: true } : repo.settings(),
+    settings: forceApproval ? { ...repo.settings(), manualApproval: true } : repo.settings(),
     grantedExceptions: granted,
   };
 }

@@ -13,7 +13,7 @@ export function setupFreshStore() {
     delete process.env.GEMINI_API_KEY;
     setStore(createStore("memory"));
     // Most tests exercise the approval workflow, so turn on approval for manual high-value trades.
-    repo.saveSettings({ ...repo.settings(), manualHighValueApproval: true });
+    repo.saveSettings({ ...repo.settings(), manualApproval: true });
     clearShocks();
     setMarketFailure(false);
   });

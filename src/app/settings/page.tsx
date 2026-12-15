@@ -39,7 +39,7 @@ export default function SettingsPage() {
       priceDropPct: String(s.priceDropPct), concentrationPct: String(s.concentrationPct), approvalTimeoutMin: String(s.approvalTimeoutMin), priceMoveTolerancePct: String(s.priceMoveTolerancePct),
     });
     setMonitor(s.monitorEnabled);
-    setManualApproval(s.manualHighValueApproval);
+    setManualApproval(s.manualApproval);
   }, [data]);
 
   if (error && !data) return <ErrorState message={error.message} onRetry={() => void reload()} />;
@@ -52,7 +52,7 @@ export default function SettingsPage() {
       await api("/api/settings", { method: "PUT", body: {
         highValueThreshold: Math.round(Number(f.highValueThreshold) * 100), aiTradeThreshold: Math.round(Number(f.aiTradeThreshold) * 100),
         dailyLossPct: Number(f.dailyLossPct), priceDropPct: Number(f.priceDropPct), concentrationPct: Number(f.concentrationPct),
-        approvalTimeoutMin: Number(f.approvalTimeoutMin), priceMoveTolerancePct: Number(f.priceMoveTolerancePct), monitorEnabled: monitor, manualHighValueApproval: manualApproval } });
+        approvalTimeoutMin: Number(f.approvalTimeoutMin), priceMoveTolerancePct: Number(f.priceMoveTolerancePct), monitorEnabled: monitor, manualApproval: manualApproval } });
       toast("Settings saved.", "ok");
       await reload();
     } catch (e) {
@@ -92,7 +92,7 @@ export default function SettingsPage() {
             {field("priceMoveTolerancePct", "Price move tolerance", "%", "Bigger moves void an approval.")}
           </div>
           <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={monitor} onChange={(e) => setMonitor(e.target.checked)} /> Risk monitoring enabled (runs whenever the app handles requests)</label>
-          <label className="mt-2 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={manualApproval} onChange={(e) => setManualApproval(e.target.checked)} /> <span>Require M91 approval for <b>manual</b> trades above the high-value threshold <span className="block text-xs text-muted">Off (default): trades you place yourself execute immediately. AI trades, loss pauses and other rules still use approval.</span></span></label>
+          <label className="mt-2 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={manualApproval} onChange={(e) => setManualApproval(e.target.checked)} /> <span>Require M91 approval for <b>manual</b> trades (high-value and concentration) <span className="block text-xs text-muted">Off (default): trades you place in the order panel execute instantly with no M91 alert, like a normal trading site. Funds, holdings, pause and stale-data checks always apply. AI trades, loss pauses and other risk events still use M91.</span></span></label>
           <Button className="mt-4" variant="primary" busy={saving} onClick={save}>Save settings</Button>
         </Card>
 

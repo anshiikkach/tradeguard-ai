@@ -24,7 +24,10 @@ export function TradePanel({ quote, initialType = "BUY", heldQty, onDone }: { qu
   const valid = Number.isInteger(q) && q > 0;
   const value = valid ? quote.price * q : 0;
   const cash = shell?.portfolio.cash ?? 0;
-  const needsApproval = !!settings && settings.manualHighValueApproval && valid && value > settings.highValueThreshold;
+  const needsApproval = !!settings && settings.manualApproval && valid && value > settings.highValueThreshold;
+  const heldValue = (shell?.portfolio.holdings.find((h) => h.symbol === quote.symbol)?.value ?? 0);
+  const concPct = shell && valid && type === "BUY" && shell.portfolio.totalValue ? ((heldValue + value) / shell.portfolio.totalValue) * 100 : 0;
+  const concWarn = !!settings && concPct > settings.concentrationPct;
   const problem = !valid ? "Enter a whole number of shares." : type === "BUY" && value > cash ? "Not enough virtual balance." : type === "SELL" && q > heldQty ? `You only hold ${heldQty} shares.` : quote.stale ? "Market data is stale; trading is blocked." : shell?.portfolio.tradingPaused ? "Trading is paused pending human review." : "";
 
   async function submit() {
@@ -83,6 +86,7 @@ export function TradePanel({ quote, initialType = "BUY", heldQty, onDone }: { qu
         footer={<><Button onClick={() => setOpen(false)} disabled={busy}>Cancel</Button><Button variant="primary" busy={busy} onClick={submit}>Confirm {type.toLowerCase()}</Button></>}>
         <p>{type} <b className="text-fg">{q}</b> × {quote.symbol} at {formatInr(quote.price)} ≈ <b className="text-fg">{formatInr(value)}</b> of virtual money.</p>
         {needsApproval && <p className="mt-2 text-warn">A human must approve this in M91 before it executes. Nothing is deducted until then.</p>}
+        {concWarn && !settings?.manualApproval && <p className="mt-2 text-warn">Heads-up: this would put about {concPct.toFixed(0)}% of your portfolio in {quote.symbol} (limit {settings!.concentrationPct}%). It will still execute.</p>}
       </Dialog>
     </Card>
   );
