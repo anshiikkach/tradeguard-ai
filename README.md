@@ -15,7 +15,7 @@ TradeGuard AI is an open-source **paper-trading** web app (virtual money, simula
 - **Tradebook & funds ledger:** CSV export from Trade History / Portfolio.
 - **More order types:** **Trailing stop** (stop ratchets up as the price rises, never down) and **Target + Stop-loss** pair (one fires, the other is cancelled; the pair commits the shares once).
 - **Reports:** realized P&L by month and by stock, win rate, charges paid, sector allocation. **Notification centre:** bell in the top bar with recent activity.
-- **Market overview:** simulated TG-10 index, top gainers/losers, 6-month high/low per stock.
+- **Market overview:** simulated NIFTY 50, SENSEX, BANK NIFTY and NIFTY IT (equal-weighted baskets of the simulated stocks, not the real indices) in a ticker strip and a chart on Markets, plus market breadth, top gainers/losers, 6-month high/low per stock.
 
 ## The problem
 

@@ -85,3 +85,20 @@ describe("reports", () => {
     expect(r.sectors[0].pct).toBeCloseTo(100);
   });
 });
+
+describe("simulated indices", () => {
+  it("builds NIFTY 50, SENSEX, BANK NIFTY and NIFTY IT from the simulated stocks", async () => {
+    const { getIndices } = await import("@/services/indices");
+    const idx = getIndices();
+    expect(idx.map((i) => i.name)).toEqual(["NIFTY 50", "SENSEX", "BANK NIFTY", "NIFTY IT"]);
+    for (const i of idx) {
+      expect(i.level).toBeGreaterThan(0);
+      expect(i.series.length).toBeGreaterThan(60);
+      expect(i.simulated).toBe(true);
+    }
+    const before = idx[2].level;
+    setShock("HDFCBANK", 0.9);
+    expect(getIndices()[2].level).toBeLessThan(before); // bank index reacts to bank stocks
+    expect(getIndices()[3].level).toBe(idx[3].level); // IT index does not
+  });
+});

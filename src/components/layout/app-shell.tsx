@@ -6,6 +6,7 @@ import { Activity, BarChart3, Bot, ChevronsLeft, ChevronsRight, History, LayoutD
 import { api, useApi } from "@/lib/client";
 import { formatInr } from "@/lib/money";
 import { Badge, Button, cn, inputCls } from "@/components/ui";
+import { IndexStrip } from "@/components/layout/index-strip";
 import { NotificationBell } from "@/components/layout/notifications";
 import { ToastProvider, useToast } from "@/components/ui/toast";
 import type { computePortfolio } from "@/services/portfolio";
@@ -171,6 +172,7 @@ function Inner({ children }: { children: ReactNode }) {
             <button onClick={() => void reload()} className="hidden text-xs text-muted hover:text-fg sm:block" aria-label="Refresh data">Refresh</button>
           </div>
         </header>
+        <IndexStrip />
         <main className="fade-in mx-auto max-w-7xl p-4 sm:p-6">{children}</main>
         <footer className="mx-auto max-w-7xl px-6 pb-6 text-xs text-muted">Paper trading with virtual money and simulated prices. Not financial advice. AI trades smarter. Humans stay in control.</footer>
       </div>

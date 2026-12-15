@@ -7,7 +7,8 @@ import { api, useApi } from "@/lib/client";
 import { formatInr } from "@/lib/money";
 import { Badge, Button, Card, CardTitle, Dialog, Empty, ErrorState, Skeleton, Stat, inputCls, cn } from "@/components/ui";
 import { AlertForm } from "@/components/trading/alert-form";
-import { CandleChart } from "@/components/charts/charts";
+import { CandleChart, ValueChart } from "@/components/charts/charts";
+import { fmtLevel, type IndexView } from "@/components/layout/index-strip";
 import { Change } from "@/components/trading/bits";
 import { TradePanel } from "@/components/trading/trade-panel";
 import { useToast } from "@/components/ui/toast";
@@ -20,6 +21,8 @@ function List() {
   const router = useRouter();
   const toast = useToast();
   const { data, error, loading, reload } = useApi<{ quotes: (Quote & { high6m: number; low6m: number })[]; watchlist: string[]; status: { failing: boolean }; index: { name: string; changePct: number; advancers: number; decliners: number }; gainers: Quote[]; losers: Quote[] }>("/api/market");
+  const idx = useApi<{ indices: IndexView[] }>("/api/indices", { interval: 30000 }).data?.indices;
+  const [idxId, setIdxId] = useState("NIFTY50");
   const [search, setSearch] = useState("");
   const [onlyWatch, setOnlyWatch] = useState(false);
   const [sort, setSort] = useState<{ key: Sort; dir: 1 | -1 }>({ key: "symbol", dir: 1 });
@@ -57,10 +60,26 @@ function List() {
       </div>
       {data && (
         <div className="grid gap-3 sm:grid-cols-3">
-          <Stat label={data.index.name} value={`${data.index.changePct > 0 ? "+" : ""}${data.index.changePct.toFixed(2)}%`} tone={data.index.changePct > 0 ? "up" : data.index.changePct < 0 ? "down" : undefined} sub={`${data.index.advancers} up · ${data.index.decliners} down`} />
+          <Card><p className="text-xs text-muted uppercase">Market breadth</p><p className="mt-1 text-lg font-semibold"><span className="text-up">{data.index.advancers} up</span> · <span className="text-down">{data.index.decliners} down</span></p></Card>
           <Card><p className="text-xs text-muted uppercase">Top gainers</p><div className="mt-1 space-y-0.5 text-sm">{data.gainers.map((g) => <Link key={g.symbol} href={`/markets?symbol=${g.symbol}`} className="flex justify-between hover:underline"><b>{g.symbol}</b><span className="text-up tabular-nums">{g.changePct > 0 ? "+" : ""}{g.changePct.toFixed(2)}%</span></Link>)}</div></Card>
           <Card><p className="text-xs text-muted uppercase">Top losers</p><div className="mt-1 space-y-0.5 text-sm">{data.losers.map((g) => <Link key={g.symbol} href={`/markets?symbol=${g.symbol}`} className="flex justify-between hover:underline"><b>{g.symbol}</b><span className="text-down tabular-nums">{g.changePct.toFixed(2)}%</span></Link>)}</div></Card>
         </div>
+      )}
+      {idx && (
+        <Card>
+          <CardTitle right={<Badge tone="accent">Simulated indices</Badge>}>Indices</CardTitle>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {idx.map((i) => (
+              <button key={i.id} onClick={() => setIdxId(i.id)} className={cn("rounded-lg border p-3 text-left", idxId === i.id ? "border-accent bg-accent/10" : "border-line hover:bg-panel2")}>
+                <p className="text-xs text-muted">{i.name}</p>
+                <p className="text-lg font-semibold tabular-nums">{fmtLevel(i.level)}</p>
+                <p className={cn("text-xs tabular-nums", i.change >= 0 ? "text-up" : "text-down")}>{i.change >= 0 ? "+" : ""}{fmtLevel(i.change)} ({i.changePct >= 0 ? "+" : ""}{i.changePct.toFixed(2)}%)</p>
+              </button>
+            ))}
+          </div>
+          <div className="mt-3"><ValueChart points={idx.find((i) => i.id === idxId)?.series ?? idx[0].series} height={180} /></div>
+          <p className="mt-1 text-[11px] text-muted">Built from this app&apos;s simulated stocks (equal-weighted). Not the real NSE/BSE indices; 90-day view.</p>
+        </Card>
       )}
       <Card>
         <div className="mb-3 flex flex-wrap gap-2">
