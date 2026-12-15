@@ -2,10 +2,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { Activity, Bot, ChevronsLeft, ChevronsRight, History, LayoutDashboard, LineChart, Lock, Menu, PieChart, Settings, ShieldCheck, X } from "lucide-react";
+import { Activity, BarChart3, Bot, ChevronsLeft, ChevronsRight, History, LayoutDashboard, LineChart, Lock, Menu, PieChart, Settings, ShieldCheck, X } from "lucide-react";
 import { api, useApi } from "@/lib/client";
 import { formatInr } from "@/lib/money";
 import { Badge, Button, cn, inputCls } from "@/components/ui";
+import { NotificationBell } from "@/components/layout/notifications";
 import { ToastProvider, useToast } from "@/components/ui/toast";
 import type { computePortfolio } from "@/services/portfolio";
 import type { ActivityLog, ApprovalRequest, Quote, RiskEvent, TradeOrder } from "@/types";
@@ -35,6 +36,7 @@ const NAV = [
   { href: "/ai-assistant", label: "AI Assistant", icon: Bot },
   { href: "/approvals", label: "Risk & Approvals", icon: ShieldCheck },
   { href: "/history", label: "Trade History", icon: History },
+  { href: "/reports", label: "Reports", icon: BarChart3 },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -161,6 +163,7 @@ function Inner({ children }: { children: ReactNode }) {
                 </Badge>
               </Link>
             )}
+            <NotificationBell />
             <div className="text-right leading-tight">
               <p className="text-[10px] text-muted uppercase">Virtual balance</p>
               <p className="font-semibold tabular-nums">{data ? formatInr(data.portfolio.cash) : "—"}</p>

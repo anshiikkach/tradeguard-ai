@@ -194,7 +194,13 @@ export interface ConditionalOrder {
   id: string;
   symbol: string;
   side: TradeType;
-  orderType: "LIMIT" | "STOP_LOSS";
+  orderType: "LIMIT" | "STOP_LOSS" | "TRAILING_STOP";
+  /** Trailing stop: percent below the highest price seen since the order was placed. */
+  trailPct?: number;
+  highWater?: Paise;
+  /** Target + stop-loss pair: when one leg fires, the other is cancelled. */
+  ocoGroup?: string;
+  ocoLeg?: "TARGET" | "STOP";
   /** BELOW: fires when price falls to or under the trigger. ABOVE: when it rises to or over it. */
   direction: "BELOW" | "ABOVE";
   triggerPrice: Paise;

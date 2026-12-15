@@ -13,6 +13,8 @@ TradeGuard AI is an open-source **paper-trading** web app (virtual money, simula
 - **Charges:** brokerage, STT, GST, exchange, SEBI and stamp duty are estimated in the order panel and can be applied to trades (Settings, off by default). Approximate, educational rates.
 - **Virtual funds:** add or withdraw paper money (Portfolio). No payments of any kind.
 - **Tradebook & funds ledger:** CSV export from Trade History / Portfolio.
+- **More order types:** **Trailing stop** (stop ratchets up as the price rises, never down) and **Target + Stop-loss** pair (one fires, the other is cancelled; the pair commits the shares once).
+- **Reports:** realized P&L by month and by stock, win rate, charges paid, sector allocation. **Notification centre:** bell in the top bar with recent activity.
 - **Market overview:** simulated TG-10 index, top gainers/losers, 6-month high/low per stock.
 
 ## The problem

@@ -93,7 +93,7 @@ export default function PortfolioPage() {
                   {open.data.orders.map((o) => (
                     <tr key={o.id}>
                       <td className="px-3 py-2 font-semibold">{o.symbol}</td>
-                      <td className="px-3 py-2">{o.orderType === "STOP_LOSS" ? "Stop-loss" : "Limit"} {o.side} {o.quantity}</td>
+                      <td className="px-3 py-2">{o.orderType === "STOP_LOSS" ? "Stop-loss" : o.orderType === "TRAILING_STOP" ? `Trailing ${o.trailPct}%` : o.ocoLeg ? `${o.ocoLeg === "TARGET" ? "Target" : "Stop"} (pair)` : "Limit"} {o.side} {o.quantity}</td>
                       <td className="px-3 py-2 tabular-nums">{o.direction === "BELOW" ? "≤" : "≥"} {formatInr(o.triggerPrice)}</td>
                       <td className="px-3 py-2 tabular-nums">{formatInr(o.currentPrice)}</td>
                       <td className="px-3 py-2"><StatusBadge s={o.status === "OPEN" ? "PENDING" : o.status === "TRIGGERED" ? "EXECUTED" : o.status} /> <span className="text-xs text-muted">{o.status === "TRIGGERED" ? `at ${formatInr(o.firedPrice ?? 0)}` : o.status === "FAILED" ? (o.failureReason ?? "") : o.status.toLowerCase()}</span></td>
