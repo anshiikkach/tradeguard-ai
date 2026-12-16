@@ -10,7 +10,7 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
       M91_MODE: mock # CI never talks to M91, Gemini or Embarko; no secrets are needed.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 24
