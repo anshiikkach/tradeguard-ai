@@ -6,6 +6,18 @@ TradeGuard AI is an open-source **paper-trading** web app (virtual money, simula
 
 > ⚠️ Paper trading only. No real money, brokerage, or payments. Prices are **simulated**, not live exchange data. AI output is educational, not financial advice.
 
+## Screenshots
+
+Captured in mock mode with simulated prices and virtual money.
+
+| Dashboard | Risk & Approvals |
+| --- | --- |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Risk and Approvals: a high-value trade waiting for a human](docs/screenshots/approvals.png) |
+
+| Markets | Portfolio |
+| --- | --- |
+| ![Markets with simulated indices](docs/screenshots/markets.png) | ![Portfolio](docs/screenshots/portfolio.png) |
+
 ## Live deployment
 
 The author runs a private instance on Embarko: https://tradeguard-ai.embarko.app. It is a **single-user app protected by an owner password** (`OWNER_ACCESS_TOKEN`), so visitors only see a login screen; it is not an open public demo. Run it locally (see Quick start) to try it yourself.
